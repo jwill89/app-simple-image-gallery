@@ -4,9 +4,9 @@
 // fit with the reason beside it.
 import { paletteRules } from '@jwill89/lint-web/stylelint'
 
-// A colour is defined once, as a token in src/tokens.css, and used through var().
+// A color is defined once, as a token in src/tokens.css, and used through var().
 // Neutral white and black at some alpha (scrims, hairlines, text on a dark chip) are
-// not palette colours and may be written inline, as rgb(255 255 255) and
+// not palette colors and may be written inline, as rgb(255 255 255) and
 // rgb(0 0 0 / a), never by name.
 const PALETTE_MESSAGE =
   'Use a token from src/tokens.css (var(--…), color-mix() for a tint); only neutral white/black may be written inline, as rgb()'
@@ -25,7 +25,7 @@ export default {
   },
   overrides: [
     {
-      // The token file is where the palette's colours are written.
+      // The token file is where the palette's colors are written.
       files: ['src/tokens.css'],
       rules: Object.fromEntries(Object.keys(palette).map((rule) => [rule, null])),
     },

@@ -13,7 +13,7 @@ use Tests\Support\ContractFixture;
 
 /**
  * The fingerprint of a $size-pixel square split into a dark and a light half,
- * vertically or horizontally, with a mid-grey disc off-centre: low-frequency
+ * vertically or horizontally, with a mid-gray disc off-center: low-frequency
  * structure that a perceptual hash keeps through resizing.
  *
  * @param positive-int $size
@@ -23,7 +23,7 @@ function fingerprintOfDrawing(int $size, bool $vertical): string
     $image = imagecreatetruecolor($size, $size);
     $dark = (int) imagecolorallocate($image, 30, 30, 30);
     $light = (int) imagecolorallocate($image, 225, 225, 225);
-    $grey = (int) imagecolorallocate($image, 128, 128, 128);
+    $gray = (int) imagecolorallocate($image, 128, 128, 128);
 
     imagefilledrectangle($image, 0, 0, $size - 1, $size - 1, $light);
     if ($vertical) {
@@ -31,7 +31,7 @@ function fingerprintOfDrawing(int $size, bool $vertical): string
     } else {
         imagefilledrectangle($image, 0, 0, $size - 1, intdiv($size, 2), $dark);
     }
-    imagefilledellipse($image, intdiv($size, 3), intdiv($size * 2, 3), intdiv($size, 3), intdiv($size, 3), $grey);
+    imagefilledellipse($image, intdiv($size, 3), intdiv($size * 2, 3), intdiv($size, 3), intdiv($size, 3), $gray);
 
     $path = sys_get_temp_dir() . '/gallery-fingerprint-' . bin2hex(random_bytes(4)) . '.png';
     imagepng($image, $path);

@@ -22,7 +22,7 @@ test('resaved copies stay under the ceiling', function (): void {
         ->and(RegionDifference::between($image, TestImages::resaved($image, 0.6, 50)))->toBeLessThan(ScanSettings::DEFAULT_MAX_REGION_DIFF);
 });
 
-test('an overall colour shift is not counted as a difference', function (): void {
+test('an overall color shift is not counted as a difference', function (): void {
     $image = TestImages::artwork();
 
     expect(RegionDifference::between($image, TestImages::brightened($image, 20)))->toBeLessThan(5.0);

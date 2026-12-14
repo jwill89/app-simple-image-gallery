@@ -5,7 +5,7 @@ import { getErrorCode, getErrorMessage } from '../composables/useApi'
 import {
   cancelPasskeyRequest,
   passkeyAutofillSupported,
-  passkeyCancelled,
+  passkeyCanceled,
   passkeysSupported,
   usePasskeys,
 } from '../composables/usePasskeys'
@@ -79,7 +79,7 @@ async function offerPasskeys() {
   try {
     await finish(await passkeys.signIn(() => remember.value, true))
   } catch (e) {
-    if (passkeyCancelled(e)) {
+    if (passkeyCanceled(e)) {
       return
     }
     error.value = getErrorMessage(e, 'Could not sign in with that passkey.')
@@ -98,7 +98,7 @@ async function signInWithPasskey() {
   try {
     await finish(await passkeys.signIn(() => remember.value))
   } catch (e) {
-    if (!passkeyCancelled(e)) {
+    if (!passkeyCanceled(e)) {
       error.value = getErrorMessage(e, 'Could not sign in with a passkey.')
     }
     // Asking here ended the autofill offer; make it again.

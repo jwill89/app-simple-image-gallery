@@ -2,7 +2,7 @@
 /**
  * The one empty / failed / nothing-here state.
  *
- * Every view uses this one — same icon, same centred column, same spacing — so
+ * Every view uses this one — same icon, same centered column, same spacing — so
  * the app says "nothing here" one way.
  */
 withDefaults(

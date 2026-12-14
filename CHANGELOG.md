@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [8.1.0] - 2026-12-13
+
+### Changed
+
+- Adopted the shared American English standard: the app's text now reads color (the tag legend, the privacy and accessibility pages, and tag categories).
+
+### Security
+
+- Passkey sign-in, request handling, links and email take their libraries' latest security fixes.
+
 ## [8.0.1] - 2026-11-16
 
 ### Changed
@@ -19,7 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- A colour scheme choice in the navbar: match the device, light or dark, remembered in this browser.
+- A color scheme choice in the navbar: match the device, light or dark, remembered in this browser.
 - A Privacy page, linked from the footer, saying what the gallery keeps and what it loads from elsewhere.
 - An Accessibility page, linked from the footer: the WCAG 2.2 level the gallery's pages are built to, and a statement of partial conformance for the videos, which come from elsewhere without captions.
 - A "Skip to content" link at the top of every page; after moving to another page, the keyboard starts at its content.
@@ -36,7 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - A value over a limit, such as more than 100 items a page, is refused instead of cut down.
   - Times are RFC 3339 in UTC (`2026-11-16T09:18:09Z`) instead of Unix seconds.
 - The API reference at `/api/docs` is Swagger UI, served from the site's own files.
-- Colours are retuned so all text reaches AAA contrast in light and dark, and focus rings are solid.
+- Colors are retuned so all text reaches AAA contrast in light and dark, and focus rings are solid.
 - Each animation follows the device's reduce-motion setting on its own; the page fade and loading spinners keep their place without moving.
 - Page titles name the page first, then "Gallery".
 - The navbar underlines the current page as well as lighting it.
@@ -119,7 +131,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The search box's icon-only buttons are named "Search" and "Clear search".
 - The sign-in and sign-up pages each have a level-one heading, which looks as before.
 - Muted text is darker, reaching 4.5:1 contrast on every light surface.
-- A link inside a sentence is underlined, so it doesn't depend on colour alone.
+- A link inside a sentence is underlined, so it doesn't depend on color alone.
 
 ## [7.0.1] - 2026-11-06
 
@@ -247,7 +259,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Tags page is usable on a phone: below 768px the table becomes a list. Each tag row has one overflow menu instead of three buttons.
 - Media metadata is a definition list, so the date isn't clipped and the MD5 copy button stays on screen at 375px.
 - The tag help panel is a color legend.
-- Toasts show severity as a stripe in the shared semantic colours.
+- Toasts show severity as a stripe in the shared semantic colors.
 - Deploys snapshot the database before migrating (five kept).
 
 ### Fixed
@@ -403,6 +415,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.1.0...HEAD
+[8.1.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.0.1...v8.1.0
 [8.0.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.0.0...v8.0.1
 [8.0.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v7.3.0...v8.0.0
 [7.3.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v7.2.0...v7.3.0

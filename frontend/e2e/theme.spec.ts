@@ -8,7 +8,7 @@ import { expect, test } from './fixtures.ts'
  * lasts across a reload; "Match device" goes back to following it.
  */
 
-/** The page's ground colour as the browser paints it. */
+/** The page's ground color as the browser paints it. */
 const ground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
 const LIGHT_GROUND = 'rgb(255, 255, 255)'

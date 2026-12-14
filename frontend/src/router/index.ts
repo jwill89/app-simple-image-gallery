@@ -125,7 +125,7 @@ const router = createRouter({
     {
       path: '/duplicates',
       name: 'duplicates',
-      // Side-by-side comparison images honour `blurThumbnails`, so the blur
+      // Side-by-side comparison images honor `blurThumbnails`, so the blur
       // toggle shows although this is an admin page.
       meta: { title: 'Duplicates', showBlur: true },
       component: () => import('../views/DuplicatesView.vue'),

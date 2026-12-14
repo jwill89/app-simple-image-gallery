@@ -1,4 +1,4 @@
-import './theme' // the reader's colour scheme, on <html> before the app mounts
+import './theme' // the reader's color scheme, on <html> before the app mounts
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'

@@ -1,7 +1,7 @@
 {
     "id": "tag-categories/create-invalid",
     "route": "POST /tag-categories",
-    "about": "Blank name: 400 InvalidInput. 51 characters: 400 NameTooLong. A semantic colour (danger): 400 InvalidColor. An existing name in other letter case: 400 NameTaken.",
+    "about": "Blank name: 400 InvalidInput. 51 characters: 400 NameTooLong. A semantic color (danger): 400 InvalidColor. An existing name in other letter case: 400 NameTaken.",
     "steps": [
         {
             "request": {

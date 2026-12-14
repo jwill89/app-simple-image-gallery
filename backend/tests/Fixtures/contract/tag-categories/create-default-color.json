@@ -1,7 +1,7 @@
 {
     "id": "tag-categories/create-default-color",
     "route": "POST /tag-categories",
-    "about": "Without color the default is \"white\", which is not a valid colour: 400 InvalidColor. A colour is effectively required.",
+    "about": "Without color the default is \"white\", which is not a valid color: 400 InvalidColor. A color is effectively required.",
     "steps": [
         {
             "request": {

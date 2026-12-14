@@ -8,7 +8,7 @@ use App\Models\TagCategory;
 use Illuminate\Validation\Rule;
 
 /**
- * A tag category, as created or edited: a new one needs a name and a colour,
+ * A tag category, as created or edited: a new one needs a name and a color,
  * and an edit changes only the fields it sends.
  */
 final class TagCategoryRequest extends ApiRequest

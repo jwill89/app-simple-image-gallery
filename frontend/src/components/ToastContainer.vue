@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ToastProvider, ToastRoot, ToastTitle, ToastDescription, ToastViewport } from 'reka-ui'
-import { useToastStore, type ToastAction } from '../stores/toast'
+import { useToastStore, type Toast, type ToastAction } from '../stores/toast'
 
 /**
  * Toast rendering, on Reka UI.
@@ -19,7 +19,7 @@ import { useToastStore, type ToastAction } from '../stores/toast'
  */
 const toastStore = useToastStore()
 
-const iconMap: Record<string, string> = {
+const iconMap: Record<Toast['type'], string> = {
   success: 'fa-solid fa-circle-check',
   danger: 'fa-solid fa-circle-exclamation',
   warning: 'fa-solid fa-triangle-exclamation',

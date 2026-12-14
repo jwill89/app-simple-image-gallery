@@ -54,7 +54,7 @@ final class OpenApiDocument
                 array_map(static fn(string $class): ReflectionClass => new ReflectionClass($class), self::SCHEMA_RESOURCES),
             ])
             ->setVersion('3.1.0')
-            // swagger-php 7's Properties augmenter turns PHP property initialisers
+            // swagger-php 7's Properties augmenter turns PHP property initializers
             // into schema `default`s. Every one here is a placeholder on a doc-only
             // response class (`public bool $success = true` on ScanResult), not a
             // value the API fills in for a missing field, so all it would add are

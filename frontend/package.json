@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "8.0.1",
+  "version": "8.1.0",
   "type": "module",
   "engines": {
     "node": ">=26"
@@ -31,32 +31,37 @@
     "@awesome.me/kit-4f2bd9b614": "^1.0.2",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/vue-fontawesome": "^3.3.3",
-    "@simplewebauthn/browser": "^14.0.0",
+    "@simplewebauthn/browser": "^14.2.0",
     "bulma": "^1.0.4",
     "pinia": "^4.1.0",
-    "reka-ui": "^2.11.0",
-    "swagger-ui-dist": "^5.35.0",
-    "vue": "^3.5.45",
-    "vue-router": "^5.5.1"
+    "reka-ui": "^2.12.0",
+    "swagger-ui-dist": "^5.36.0",
+    "vue": "^3.5.47",
+    "vue-router": "^5.7.1"
   },
   "devDependencies": {
     "@jwill89/lint-web": "file:../shared/lint/web",
     "@jwill89/test-a11y": "file:../shared/test/a11y",
-    "@playwright/test": "^1.65.1",
-    "@types/node": "^26.6.6",
-    "@vitejs/plugin-vue": "^6.0.11",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@playwright/test": "^1.66.0",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "@vue/test-utils": "^2.6.0",
     "@vue/tsconfig": "^0.9.1",
-    "eslint": "^10.15.0",
+    "eslint": "^10.17.0",
     "jiti": "^2.7.0",
-    "jsdom": "^31.0.1",
-    "knip": "^6.45.1",
-    "prettier": "^3.10.1",
-    "stylelint": "^18.0.0",
+    "jsdom": "^31.3.0",
+    "knip": "^6.56.0",
+    "prettier": "^3.10.3",
+    "stylelint": "^18.2.0",
     "typescript": "~6.0.3",
-    "vite": "^8.3.8",
-    "vitest": "^5.0.5",
-    "vue-tsc": "3.3.13"
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2",
+    "vue-tsc": "3.4.1"
+  },
+  "overrides": {
+    "js-beautify": {
+      "glob": "^14.0.6"
+    }
   }
 }

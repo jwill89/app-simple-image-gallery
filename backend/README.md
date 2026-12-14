@@ -30,7 +30,7 @@ CI's `backend` job runs each of these:
 composer audit
 composer lint             # PHP CS Fixer, PER Coding Style 3.0 (composer lint:fix applies)
 composer rector:check     # PHP 8.5 idioms, dead code, Laravel rules (composer rector applies)
-composer analyse          # Larastan, level 8 + strict and deprecation rules
+composer analyze          # Larastan, level 8 + strict and deprecation rules
 composer docs:check       # rebuild openapi.json from the #[OAS\*] attributes; fails if it changes
 composer test:coverage    # Pest, then the coverage floor (94% of lines, 86% of methods)
 ```

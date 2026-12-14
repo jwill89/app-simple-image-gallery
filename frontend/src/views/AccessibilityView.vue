@@ -16,7 +16,7 @@ import PageHeader from '../components/PageHeader.vue'
         <h2>What the gallery's pages meet</h2>
         <p>
           The gallery's own pages are built to WCAG 2.2 at level AAA wherever it can be met, and to
-          level AA throughout, in light and dark colours. Before each release, automated tests check
+          level AA throughout, in light and dark colors. Before each release, automated tests check
           the main pages against both levels, and check that all text reaches AAA contrast.
         </p>
         <p>

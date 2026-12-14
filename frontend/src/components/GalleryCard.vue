@@ -216,7 +216,7 @@ function onCardKey(e: KeyboardEvent) {
 }
 
 /* The chip is dark over the artwork in either scheme, so the heart takes the
-   favourite's pink for a dark ground. */
+   favorite's pink for a dark ground. */
 .gallery-card-heart.is-favorited {
   color: var(--fav-on-scrim);
 }
@@ -230,7 +230,7 @@ function onCardKey(e: KeyboardEvent) {
   transform: scale(0.9);
 }
 
-/* The heart still shows and changes colour, without fading or growing. */
+/* The heart still shows and changes color, without fading or growing. */
 @media (prefers-reduced-motion: reduce) {
   .gallery-card-heart {
     transition: none;

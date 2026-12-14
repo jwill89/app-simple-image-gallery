@@ -3,7 +3,7 @@ import { WCAG_22_AA, axeViolations } from '@jwill89/test-a11y'
 import { expect, test } from './fixtures.ts'
 
 /**
- * The main pages, each opened by its own URL in each colour scheme: it shows its heading
+ * The main pages, each opened by its own URL in each color scheme: it shows its heading
  * and the fixture's data, and passes axe at WCAG 2.2 AA and axe's AAA rules (enhanced
  * contrast among them). The account page is checked signed in. Everything is found by
  * role and name, never by a Bulma class, so the suite doesn't depend on the CSS framework.

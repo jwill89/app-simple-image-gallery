@@ -1,0 +1,91 @@
+# Plan: moving onto the component kit, and off Bulma
+
+Written 2026-12-01 against shared-components-vue v0.16.1, from the Gallery's code. The kit's own plan, and the order every app moves in, is shared-components-vue's `PLAN.md`; this file covers only what is the Gallery's. It closes the Layout departure in AGENTS.md, which ends "on the move onto the component kit".
+
+**Status:** not started. It waits for the release now uncommitted (53 entries) to ship: beside the American English sweep, it moves the API to 8.0.0, and the standards keep a kit move apart from any backend change (components.md).
+
+## Why the Gallery goes early
+
+- **Bulma is most of every page's stylesheet.** `main.ts` imports `bulma/css/bulma.min.css` whole: the built stylesheet is 724 KB (75 KB gzipped), and 678 KB of it is Bulma, for the 117 of its classes the templates name. With Bulma gone and the kit's 138 KB in its place, it falls under 190 KB, about 32 KB gzipped. It is render-blocking CSS on every page, the gallery's grid included (performance.md).
+- **About a dozen wrappers go.** AppDialog, AppMenu and AppMenuItem, ThemeMenu, AppTooltip, ToastContainer and its store, PaginationBar, TagMultiSelect, AppAlert, EmptyState, LoadingSpinner, PageHeader and AppBreadcrumb, TurnstileWidget, AccountPasskeys and `usePasskeys.ts`. Several were the copies the kit started from, so the Gallery takes back its own work, kept in one place.
+- **A menu item becomes a link.** AppMenuItem calls `router.push`, which can't open in a new tab; KitMenuItem's `to` draws a link through the app's RouterLink.
+- **Its tests are nearly ready.** The 18 Vitest specs name about ten classes, two of them on parts the kit replaces, and the end-to-end suite finds things by role and name, "never by a Bulma class, so they hold when the component kit replaces Bulma" (AGENTS.md). It already runs axe's AAA rules in both schemes.
+
+## Bulma: what it does today, and what takes its place
+
+Measured from the templates and scripts (69 files, specs left out):
+
+| What the Gallery uses Bulma for | Classes, files | After |
+| --- | --- | --- |
+| Buttons, fields and form controls, tags, menus, dropdowns | 20 classes in 26 files (`button` 19, `input` 13, `help` 13, `field` 12, `label` 11, `is-loading` 11, `tag` 10, `control` 10, …) | The kit's components |
+| A grid and the page's frame | 23 in 20 (`section` 17, `container` 15, `is-fullwidth` 7, `box` 5, `columns`, `level`, `card`) | The Gallery's layout stylesheet |
+| Type | 16 in 18 (`has-text-centered` 12, `title` 9, `has-text-danger` 7, `has-text-grey` 7, `is-size-7`, `content`) | The layout stylesheet's type helpers, read from `--t-*` and the semantic colors |
+| Spacing | 19 in 17 (`mb-3`, `mt-4`, `mt-3`, …) | Its space helpers, on `--sp-*` |
+| Tables | 4 in 5 (`table`, `is-hoverable`, `is-striped`, `table-container`) | KitDataTable where it is a list of records; a table class of its own for the rest |
+| The navbar and breadcrumb | `navbar`, `navbar-brand`, `navbar-burger`, `breadcrumb` | AppNavbar keeps its markup on its own classes; the crumbs go into KitPageHeader |
+
+`style.css` holds about 127 overrides of Bulma's classes (1,342 lines), which go with the classes they override, and Bulma's theme, which reads `data-theme` on `<html>` as `tokens.css` does, goes with Bulma. The Gallery's own CSS reads none of Bulma's variables, so nothing else depends on it.
+
+**The layout stylesheet** (`layout.css`) is the standards' other choice beside Tailwind: one stylesheet of object and helper classes (css.md, With object classes), written from what the templates use and no more, on the Gallery's own tokens. A page frame and its width; a stack, a cluster and a grid that wraps at the widths the columns use today; the type helpers; a short space scale. AGENTS.md's Layout departure then becomes the line that says the Gallery lays out with object classes.
+
+**Each template changes once.** A screen moves to the kit's components and from Bulma's layout classes to `layout.css` in the same step. Bulma comes out when no template names it, and ESLint refuses `bulma` from then on (packages.md).
+
+## Colors
+
+`kit-theme.css`, unlayered on `:root` beside `tokens.css`. The build lowers `light-dark()` to variables switched on `:root`, so each kit token takes the scheme in force, and a dialog or toast at the end of `<body>` still reads it.
+
+| Kit token | The Gallery's |
+| --- | --- |
+| `surface`, `surface-raised`, `surface-sunken` | `--surface-0`, `--surface-1`, `--surface-2` |
+| `text`, `text-muted` | `--text-1`, `--text-2` |
+| `accent`, `on-accent` | `--text-1`, `--surface-0` |
+| `focus-ring` | `--link` |
+| `danger`, `on-danger` | `--danger`, `--danger-fg` |
+| `success`, `warning`, `info` | `--success`, `--warning`, `--info` |
+| `control-border`, `hairline` | `--border-strong`, `--border` |
+
+Measured with the kit's `pairRatio()`, this passes all 81 of the kit's pairs in both schemes. Three choices in it:
+
+- **The accent is the text color** (decided 2026-12-01). The Gallery's chrome carries no color on purpose ("the artwork carries the color", `tokens.css`), and its primary button is already a `--text-1` fill with `--surface-0` words. Pointed at `--link` instead, the kit's quiet buttons fall to 6.6 to 6.9:1 over their hovers, and the chrome gains a color it has never had.
+- **The focus ring is the link color.** The kit holds its ring to 7:1, and `--focus` reads 5.6:1 on the page in the light scheme and 6.7:1 on `--surface-2` in the dark. `--link` passes on every surface in both. The Gallery's own `--focus` becomes `var(--link)` too, so one ring shows everywhere (decided 2026-12-01).
+- **Muted text is `--text-2`.** `--text-3` misses four of the kit's alert pairs by a hair in the light scheme (6.97 to 6.99:1).
+
+Danger is already one color for words and fills, with `--danger-fg` on it, as the kit's is, so its danger buttons look as they do today. The tag palette (`--tag-*`, TagBadge, TagCategoryLegend) and `--fav` stay the Gallery's: the kit's badge is for state, and the category hues never are.
+
+## Shapes, type and sizes
+
+- `--kit-radius-sm: var(--r-sm)` (3 px), `--kit-radius-md: var(--r-md)` (5 px).
+- `--kit-font-body: var(--font-sans)`, `--kit-font-code: var(--font-mono)`; the kit's type sizes take the Gallery's `--t-*` scale and its spaces the `--sp-*` scale, so the kit's components read at the Gallery's density.
+- **Controls grow to 44 px.** Bulma's buttons here are 34 px, 28 small. The kit lays every control out at the standards' 44 px target; a small one (`is-small` in 13 files) keeps a 44 px press area with its fill drawn smaller inside. Dense rows grow a little.
+- `--kit-toast-inset-top: var(--navbar-h)`, so a toast clears the fixed navbar.
+
+## The cascade
+
+- Bulma's stylesheet moves from `main.ts` into `layers.css`: `@layer base, kit;` and then `@import 'bulma/css/bulma.min.css' layer(base);`. Its button and link resets, its minireset and its element rules then sit under the kit, and `style.css`'s overrides, which are unlayered, still beat it, so nothing of the Gallery's changes until a screen moves.
+- `style.css`'s own element rules (`html`, `body`, `a`, `:focus-visible`, `code`, `pre`, `hr`, the reduced-motion `a, button`) move into `@layer base` with it.
+- `App.vue` already hands the page's nonce to Reka's `ConfigProvider`, which the kit's Select needs for its own `<style>`.
+
+## Tests
+
+- **The admin screens get end-to-end tests first.** Upload, Duplicates and Users are reached by no spec. `e2e/server/prepare.ts` seeds an admin in the run's throwaway database, and a spec signs in as them and checks each screen with axe's AAA rules in both schemes, and one flow each: an upload, a duplicate resolved, a user's role changed.
+- The `.file-item`, `.file-list`, `.help` and `button.is-primary` queries move to role and name as their screens move.
+
+## Steps
+
+1. Ship the uncommitted release.
+2. Vue to 3.5.46 or later and Reka UI to 2.12.0, the kit's.
+3. The admin end-to-end specs, green on today's screens.
+4. `layers.css` with Bulma in `base`; install the kit from its release file; `kit-theme.css` with its spec (every kit token set, each from a Gallery token); `e2e/contrast.spec.ts` runs the kit's `TOKEN_PAIRS` in both schemes; `--focus` points at `--link`; the kit's `style.css`; the toast, confirm and lightbox hosts. Nothing on screen changes yet but the ring's color.
+5. `layout.css`, empty to start; it grows as screens move.
+6. The shared pieces, everywhere at once: the dialogs, toasts, alerts and states, the spinner, the page header and its crumbs, the tooltip, the skip link.
+7. Screen by screen, the public pages first and the admin last: buttons, fields and form controls onto the kit, layout and type onto `layout.css`, each screen's flow green before and after. The menus and ThemeMenu onto KitMenu, PaginationBar onto KitPagination, TagMultiSelect onto KitCombobox with its own search, the passkeys onto `usePasskeys()` and KitPasskeyList, AppLightbox onto KitLightbox (which swipes, and pinches into a picture once the kit has the pinch TarotGen.io's plan asks of it), the heart onto KitIconButton's `pressed`, Turnstile onto KitTurnstileWidget, and UploadView's file input onto KitFileField with its drop zone.
+8. Bulma comes out with its last class; ESLint refuses `bulma`; `style.css`'s overrides of it are deleted; AGENTS.md's Styling row and Layout departure are rewritten, and its note that `.notification` is left unstyled goes with Bulma.
+
+These stay the Gallery's: GalleryCard with its infinite scroll and the service worker's thumbnails, TagBadge and TagCategoryLegend, TagSearchInput, the comparison in DuplicatesView, UploadView's queue (on KitFileField), AppNavbar, AppFooter, ErrorBoundary, SignInGate, StatRow and the Swagger UI page.
+
+## Decisions for the owner
+
+None open. Decided 2026-12-01:
+
+- **The kit's accent is the text color**, `--text-1` with `--surface-0` on it, as the primary button is today, rather than the link color.
+- **One focus ring:** the Gallery's own `--focus` takes the link color, as the kit's ring does, so one ring shows everywhere at 7:1.

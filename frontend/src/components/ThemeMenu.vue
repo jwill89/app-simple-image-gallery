@@ -9,7 +9,7 @@ import AppMenu from './AppMenu.vue'
 import { THEMES, isTheme, useTheme, type Theme } from '../theme'
 
 /**
- * The colour scheme, chosen from the navbar: the device's, light or dark. The menu's
+ * The color scheme, chosen from the navbar: the device's, light or dark. The menu's
  * items are radio items, so a screen reader hears which one is checked, and the
  * trigger's name says the current one.
  */

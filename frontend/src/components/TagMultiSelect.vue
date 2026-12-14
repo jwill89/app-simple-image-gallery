@@ -17,12 +17,12 @@ import { getCategoryClassById } from '../constants/categories'
  * Tag picker with include/exclude support.
  *
  * `modelValue` holds signed tag IDs: a negative ID means the tag is excluded
- * from the search (rendered struck through, serialised as `-name`).
+ * from the search (rendered struck through, serialized as `-name`).
  *
  * The listbox mechanics come from Reka UI's Combobox, which exposes listbox
  * roles and `aria-activedescendant` and needs no `setTimeout` on blur to let a
  * click land before the dropdown closes (such a timer races its own click
- * handler and is invisible to screen readers). The negation behaviour is ours
+ * handler and is invisible to screen readers). The negation behavior is ours
  * — Reka has no concept of a negative selection — so it stays custom.
  */
 const props = withDefaults(

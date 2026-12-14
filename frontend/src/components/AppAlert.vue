@@ -12,7 +12,7 @@
  *
  * A message that would read identically in either place belongs in the toast,
  * so it is reported once. Use an alert rather than a Bulma `.notification`,
- * which picks its colours off the framework palette, not the severity tokens.
+ * which picks its colors off the framework palette, not the severity tokens.
  *
  * The two are deliberately drawn *differently*, not as a matched set — if a
  * pinned alert and a floating toast look alike, nothing on screen tells you
@@ -21,16 +21,18 @@
  * button. An alert is part of the page: flat, tinted with the severity itself,
  * no shadow, no stripe, nothing to dismiss. Same tokens, opposite treatment.
  */
+type Severity = 'danger' | 'warning' | 'success' | 'info'
+
 withDefaults(
   defineProps<{
-    severity?: 'danger' | 'warning' | 'success' | 'info'
+    severity?: Severity
     /** Optional bold lead-in above the message. */
     title?: string
   }>(),
   { severity: 'danger', title: '' },
 )
 
-const iconMap: Record<string, string> = {
+const iconMap: Record<Severity, string> = {
   danger: 'fa-solid fa-circle-exclamation',
   warning: 'fa-solid fa-triangle-exclamation',
   success: 'fa-solid fa-circle-check',
@@ -61,7 +63,7 @@ const iconMap: Record<string, string> = {
 
   /* No shadow, no border, no severity stripe — all three belong to the toast.
      An alert sits flush in the page and carries its severity as a wash of the
-     colour itself, which is the one treatment a toast never uses. */
+     color itself, which is the one treatment a toast never uses. */
   background: var(--surface-2);
 }
 

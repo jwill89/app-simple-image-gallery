@@ -4,12 +4,12 @@ import type { Page } from '@playwright/test'
 import { expect, test } from './fixtures.ts'
 
 /**
- * Every colour pair the app draws, measured from the live theme in both schemes, and
+ * Every color pair the app draws, measured from the live theme in both schemes, and
  * held to WCAG 2.2 AAA: text at 7:1 (4.5:1 when large), and control edges, focus rings
  * and meaningful icons at 3:1. Each scheme is measured twice, once followed from the
  * device and once picked against it (`data-theme` on <html>), and the two must agree.
  *
- * A pair names its colours as CSS, the theme's tokens included, and what it sits on as
+ * A pair names its colors as CSS, the theme's tokens included, and what it sits on as
  * layers from the bottom up, each laid over the one below where it is see-through. A
  * new token, surface or hover state adds its pairs here.
  */
@@ -18,7 +18,7 @@ type Kind = 'text' | 'large text' | 'non-text'
 
 interface Pair {
   name: string
-  /** The foreground: any CSS colour. */
+  /** The foreground: any CSS color. */
   fg: string
   /** The background, bottom layer first. */
   on: string[]
@@ -71,7 +71,7 @@ const pairs: Pair[] = [
     on: [`color-mix(in srgb, ${v('warning')} 85%, ${v('text-1')})`],
   },
 
-  // State colours as text (help, outlined buttons, menu items, chips), and on their own
+  // State colors as text (help, outlined buttons, menu items, chips), and on their own
   // wash, which is also an alert's background under body text.
   ...states.flatMap((state) => [
     ...on(v(state), `${state} text`, ['page', 'raised', 'field']),
@@ -89,15 +89,15 @@ const pairs: Pair[] = [
     },
   ]),
 
-  // The favourite button, at rest and hovered.
-  ...on(v('fav'), 'favourite', ['page', 'raised']),
+  // The favorite button, at rest and hovered.
+  ...on(v('fav'), 'favorite', ['page', 'raised']),
   {
-    name: 'favourite, hovered',
+    name: 'favorite, hovered',
     fg: v('fav'),
     on: [...page0, `color-mix(in srgb, ${v('fav')} 12%, transparent)`],
   },
 
-  // Tag chips, and tag names coloured by their category.
+  // Tag chips, and tag names colored by their category.
   ...hues.map((hue) => ({ name: `${hue} chip`, fg: v('tag-ink'), on: [v(`tag-${hue}`)] })),
   ...hues.flatMap((hue) =>
     on(`color-mix(in srgb, ${v(`tag-${hue}`)} 30%, ${v('text-1')})`, `${hue} tag name`, [
@@ -127,7 +127,7 @@ const pairs: Pair[] = [
     kind: 'non-text',
   },
   {
-    name: 'card heart, favourited',
+    name: 'card heart, favorited',
     fg: v('fav-on-scrim'),
     on: ['rgb(255 255 255)', 'rgb(0 0 0 / 65%)'],
     kind: 'non-text',
@@ -149,7 +149,7 @@ async function measure(page: Page): Promise<Measured[]> {
     const probe = document.createElement('div')
     document.body.append(probe)
 
-    // A computed colour is rgb()/rgba() with 0-255 channels, or color(srgb …) with
+    // A computed color is rgb()/rgba() with 0-255 channels, or color(srgb …) with
     // 0-1 channels for a mix.
     const parse = (value: string): Rgba => {
       const numbers = (value.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number)
@@ -164,7 +164,7 @@ async function measure(page: Page): Promise<Measured[]> {
       probe.style.color = ''
       probe.style.color = css
       if (probe.style.color === '') {
-        throw new Error(`Not a colour: ${css}`)
+        throw new Error(`Not a color: ${css}`)
       }
       return parse(getComputedStyle(probe).color)
     }
@@ -201,7 +201,7 @@ async function measure(page: Page): Promise<Measured[]> {
 const schemes = ['light', 'dark'] as const
 const other = { light: 'dark', dark: 'light' } as const
 
-test('every colour pair reaches AAA in both schemes, followed or picked', async ({ page }) => {
+test('every color pair reaches AAA in both schemes, followed or picked', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('main')).toBeVisible()
 

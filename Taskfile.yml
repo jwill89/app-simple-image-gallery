@@ -72,7 +72,7 @@ tasks:
       - npm run test:e2e
 
   lint:
-    desc: Lint, format-check and statically analyse the backend, the frontend and the scripts
+    desc: Lint, format-check and statically analyze the backend, the frontend and the scripts
     cmds:
       - task: lint:backend
       - task: lint:frontend
@@ -83,7 +83,7 @@ tasks:
     cmds:
       - composer lint
       - composer rector:check
-      - composer analyse
+      - composer analyze
 
   lint:frontend:
     dir: frontend

@@ -3,11 +3,11 @@ import { useGalleryStore } from '../stores/gallery'
 import { colorToTagClass } from '../constants/categories'
 
 /**
- * What the tag colours mean.
+ * What the tag colors mean.
  *
  * A tag's category is chosen explicitly — from the Tags page's category
  * dropdown, or by the Danbooru importer's category map, by id — and never typed
- * as a name prefix, so the colour legend is all the help there is to give.
+ * as a name prefix, so the color legend is all the help there is to give.
  */
 defineEmits<{ close: [] }>()
 
@@ -17,14 +17,14 @@ const store = useGalleryStore()
 <template>
   <aside class="legend">
     <header class="legend-head">
-      <h4 class="legend-title">Tag colours</h4>
+      <h4 class="legend-title">Tag colors</h4>
       <button type="button" class="legend-close" aria-label="Hide tag help" @click="$emit('close')">
         <font-awesome-icon icon="fa-solid fa-xmark" />
       </button>
     </header>
 
     <p class="legend-intro">
-      Every tag belongs to a category, and the category sets its colour. Tag names are stored in
+      Every tag belongs to a category, and the category sets its color. Tag names are stored in
       lowercase.
     </p>
 

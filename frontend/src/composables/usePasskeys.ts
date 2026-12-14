@@ -36,7 +36,7 @@ export function passkeyAutofillSupported(): Promise<boolean> {
  * The browser says so with a NotAllowedError or AbortError, which
  * @simplewebauthn/browser passes on as the cause of its own error.
  */
-export function passkeyCancelled(e: unknown): boolean {
+export function passkeyCanceled(e: unknown): boolean {
   if (e instanceof WebAuthnError) {
     return (
       e.code === 'ERROR_CEREMONY_ABORTED' ||

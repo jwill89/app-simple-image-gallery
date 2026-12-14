@@ -50,7 +50,7 @@ function serviceWorker(): Plugin {
 
 /**
  * The API reference at /api/docs (the backend's SystemController::docs()): Swagger UI's
- * browser bundle, its licence notices and its stylesheet, copied from swagger-ui-dist
+ * browser bundle, its license notices and its stylesheet, copied from swagger-ui-dist
  * into dist/api-docs/, beside the script that points it at the API's description. The
  * deploy puts them in the backend's public/, so the reference runs from the gallery's
  * own origin under a Content-Security-Policy that admits nothing else.

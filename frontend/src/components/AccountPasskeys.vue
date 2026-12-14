@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import {
   passkeysSupported,
-  passkeyCancelled,
+  passkeyCanceled,
   passkeyErrorMessage,
   usePasskeys,
 } from '../composables/usePasskeys'
@@ -69,7 +69,7 @@ async function add() {
       'Passkeys',
     )
   } catch (e) {
-    if (!passkeyCancelled(e)) {
+    if (!passkeyCanceled(e)) {
       addError.value =
         getFieldError(e, 'name') || passkeyErrorMessage(e, 'Could not add the passkey.')
     }

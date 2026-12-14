@@ -19,7 +19,7 @@ jobs:
   # docs always, and every job when CI's own files, shared/ or the Taskfile change
   # (changes.yml). `task shared:ci:changes` shows what a push would run.
   changes:
-    uses: jwill89/shared-tooling/.github/workflows/changes.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/changes.yml@v4.2.0
     permissions:
       contents: read
       actions: read
@@ -33,7 +33,7 @@ jobs:
   backend:
     needs: changes
     if: fromJSON(needs.changes.outputs.areas).app
-    uses: jwill89/shared-tooling/.github/workflows/php.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/php.yml@v4.2.0
     with:
       dir: backend
       php-version: '8.5'
@@ -44,14 +44,14 @@ jobs:
       before: cp .env.example .env && php artisan key:generate
       # Advisories (dev packages included), the code style, Rector, Larastan, the OpenAPI
       # document the attributes make, then the tests with their coverage floor.
-      commands: audit lint rector:check analyse docs:check test:coverage
+      commands: audit lint rector:check analyze docs:check test:coverage
 
   # The frontend's generated API types come from backend/openapi.json (gen:check). Its
   # icons come from the Font Awesome kit, on the Pro registry.
   frontend:
     needs: changes
     if: fromJSON(needs.changes.outputs.areas).app
-    uses: jwill89/shared-tooling/.github/workflows/web.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/web.yml@v4.2.0
     with:
       dir: frontend
       scripts: gen:check lint lint:css knip format:check build test:coverage
@@ -65,7 +65,7 @@ jobs:
   e2e:
     needs: [changes, backend, frontend]
     if: fromJSON(needs.changes.outputs.areas).app
-    uses: jwill89/shared-tooling/.github/workflows/e2e.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/e2e.yml@v4.2.0
     with:
       dir: frontend
       php-version: '8.5'
@@ -80,17 +80,17 @@ jobs:
   scripts:
     needs: changes
     if: fromJSON(needs.changes.outputs.areas).scripts
-    uses: jwill89/shared-tooling/.github/workflows/pwsh.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/pwsh.yml@v4.2.0
 
   docs:
-    uses: jwill89/shared-tooling/.github/workflows/docs.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/docs.yml@v4.2.0
 
   # OSV-Scanner over every lockfile. An osv-scanner.toml beside a lockfile passes over the
   # advisories that reach only lint, test or build tooling.
   osv:
     needs: changes
     if: fromJSON(needs.changes.outputs.areas).lockfiles
-    uses: jwill89/shared-tooling/.github/workflows/osv.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/osv.yml@v4.2.0
 
   # On a push to the default branch, AFTER the gate passes, tag + release the
   # project version if it has no release yet. Tag = v<version> (frontend/
@@ -101,8 +101,9 @@ jobs:
     name: Tag + release (on version bump)
     needs: [changes, backend, frontend, e2e, scripts, docs, osv]
     if: ${{ !failure() && !cancelled() && (github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')) }}
-    # A pull request from a fork runs on GitHub's runners, never on a self-hosted one.
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
+    # Another repo's pull request, and Dependabot's branches, run on GitHub's runners, never
+    # on a self-hosted one.
+    runs-on: ${{ (github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository || startsWith(github.head_ref || github.ref_name, 'dependabot/')) && 'ubuntu-24.04' || vars.CI_RUNNER || 'ubuntu-24.04' }}
     permissions:
       contents: write
     steps:
@@ -120,7 +121,7 @@ jobs:
   report:
     needs: [changes, backend, frontend, e2e, scripts, docs, osv, release]
     if: failure()
-    uses: jwill89/shared-tooling/.github/workflows/report.yml@v2.19.3
+    uses: jwill89/shared-tooling/.github/workflows/report.yml@v4.2.0
     permissions:
       contents: read
       actions: read

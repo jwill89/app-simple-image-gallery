@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Rector\Config\RectorConfig;
+use Rector\DeadCode\Rector\ClassMethod\RemoveEmptyClassMethodRector;
 
 // The shared Rector set (no dead code), current PHP idioms for the PHP composer.json
 // requires, and rector-laravel's rules for the installed Laravel version. `composer
@@ -19,4 +20,11 @@ return RectorConfig::configure()
     ])
     ->withSets([__DIR__ . '/../shared/lint/php/rector-set.php'])
     ->withPhpSets(php85: true)
-    ->withComposerBased(laravel: true);
+    ->withComposerBased(laravel: true)
+    ->withSkip([
+        // The baseline's down() is empty on purpose, and its comment says why: rolling it
+        // back must not touch tables it may not have created.
+        RemoveEmptyClassMethodRector::class => [
+            __DIR__ . '/database/migrations/0001_01_01_000000_create_gallery_tables.php',
+        ],
+    ]);

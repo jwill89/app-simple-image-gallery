@@ -14,9 +14,9 @@ namespace App\Services\Duplicates;
  * everywhere; a variant differs a lot somewhere. This measures the somewhere.
  *
  * Both images are resampled to the same square and smoothed with a 3x3 box
- * blur, which washes out compression noise. The overall colour offset between
- * them is removed per channel, so a copy whose colours shifted as a whole (a
- * different colour profile, a brightened re-save) isn't counted as differing
+ * blur, which washes out compression noise. The overall color offset between
+ * them is removed per channel, so a copy whose colors shifted as a whole (a
+ * different color profile, a brightened re-save) isn't counted as differing
  * everywhere. The result is the mean absolute difference, in 0-255 levels, of
  * the worst region on any of R, G and B.
  */
@@ -81,11 +81,11 @@ final class RegionDifference
         $pixels = [];
         for ($y = 0; $y < $size; $y++) {
             for ($x = 0; $x < $size; $x++) {
-                $colour = imagecolorat($square, $x, $y);
-                if ($colour === false) {
+                $color = imagecolorat($square, $x, $y);
+                if ($color === false) {
                     throw new \RuntimeException("Could not read pixel ({$x}, {$y}) of the resampled image.");
                 }
-                $pixels[] = $colour;
+                $pixels[] = $color;
             }
         }
 

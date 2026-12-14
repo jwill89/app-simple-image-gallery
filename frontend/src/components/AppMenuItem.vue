@@ -4,7 +4,7 @@ import { DropdownMenuItem } from 'reka-ui'
 withDefaults(
   defineProps<{
     icon?: string
-    /** Renders the item in the semantic danger colour, for destructive actions. */
+    /** Renders the item in the semantic danger color, for destructive actions. */
     danger?: boolean
   }>(),
   { icon: '', danger: false },

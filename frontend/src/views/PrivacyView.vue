@@ -28,8 +28,8 @@ import PageHeader from '../components/PageHeader.vue'
             local storage. They move into your account the first time you sign in.
           </li>
           <li>
-            Your choice of light or dark colours, and display settings such as blurred thumbnails
-            and continuous scrolling, kept in this browser's local storage.
+            Your choice of light or dark colors, and display settings such as blurred thumbnails and
+            continuous scrolling, kept in this browser's local storage.
           </li>
         </ul>
         <h2>What it loads from elsewhere</h2>

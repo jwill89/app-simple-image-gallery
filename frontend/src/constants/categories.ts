@@ -5,11 +5,11 @@
  * This module maps a category's stored `color` to the CSS classes defined
  * in `style.css`.
  *
- * These colours are **display only**. They deliberately do not overlap with
+ * These colors are **display only**. They deliberately do not overlap with
  * the semantic palette (danger / success / warning / info), which is reserved
  * for state. A category stored as a Bulma semantic name (Artist as `danger`)
  * would draw the Artist chip the same red as the delete button, muddying the
- * meaning of colour and tying the tag palette to Bulma. The `tag--<hue>`
+ * meaning of color and tying the tag palette to Bulma. The `tag--<hue>`
  * namespace below is ours and does not depend on Bulma.
  *
  * Keep `VALID_COLORS` in sync with `TagCategory::COLORS` in the backend.
@@ -18,7 +18,7 @@
 import { useGalleryStore, type TagCategory } from '../stores/gallery'
 
 /**
- * Colours a tag category may use. Hue names only — nothing here may be a
+ * Colors a tag category may use. Hue names only — nothing here may be a
  * state name, or a category chip would read as a state.
  */
 export const VALID_COLORS = [
@@ -37,18 +37,18 @@ type ValidColor = (typeof VALID_COLORS)[number]
 
 const DEFAULT_COLOR: ValidColor = 'neutral'
 
-function normalise(color: string | null | undefined): ValidColor {
+function normalize(color: string | null | undefined): ValidColor {
   return VALID_COLORS.includes(color as ValidColor) ? (color as ValidColor) : DEFAULT_COLOR
 }
 
 // ── Color → CSS class derivations ───────────────────────────
 
 export function colorToTagClass(color: string | null | undefined): string {
-  return `tag--${normalise(color)}`
+  return `tag--${normalize(color)}`
 }
 
 export function colorToTextClass(color: string | null | undefined): string {
-  return `tag-text--${normalise(color)}`
+  return `tag-text--${normalize(color)}`
 }
 
 // ── Lookup helpers (use store data) ─────────────────────────

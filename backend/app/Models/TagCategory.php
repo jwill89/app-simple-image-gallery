@@ -14,8 +14,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A group of tags (General, Artist, …) with a display colour from the tag
- * palette, never a semantic state colour, and a sort order.
+ * A group of tags (General, Artist, …) with a display color from the tag
+ * palette, never a semantic state color, and a sort order.
  */
 #[Table(name: 'tag_categories', key: 'category_id', timestamps: false)]
 #[Fillable(['category_name', 'color', 'description', 'sort_order'])]
@@ -25,12 +25,12 @@ class TagCategory extends Model
     use HasFactory;
 
     /**
-     * Colours a tag category may use.
+     * Colors a tag category may use.
      *
      * Hue names only. These are display values and must never overlap the
      * semantic palette (danger / success / warning / info), which is reserved
      * for state in the UI. A category stored with a state name would draw its
-     * chip in a state colour: an Artist chip the same red as the delete button.
+     * chip in a state color: an Artist chip the same red as the delete button.
      *
      * Keep in sync with `VALID_COLORS` in frontend/src/constants/categories.ts.
      */

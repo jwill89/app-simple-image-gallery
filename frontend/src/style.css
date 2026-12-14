@@ -1,9 +1,9 @@
 /* ═══════════════════════════════════════════════════════════
    Gallery — Bulma overrides and the app's own styles
 
-   Every colour, size and space comes from a token in tokens.css, which
+   Every color, size and space comes from a token in tokens.css, which
    holds the palette and its three groups (chrome, semantic, tag). No
-   colour is written here but neutral black and white.
+   color is written here but neutral black and white.
    ═══════════════════════════════════════════════════════════ */
 
 /* ═══════════════════════════════════════════════════════════
@@ -34,7 +34,7 @@ body {
   outline-offset: 2px;
 }
 
-/* Bulma colours a focused link's or button's ring itself, by this selector. */
+/* Bulma colors a focused link's or button's ring itself, by this selector. */
 a:focus-visible,
 button:focus-visible {
   outline-color: var(--focus);
@@ -55,12 +55,12 @@ code {
   padding: 0.1em 0.35em;
 }
 
-/* Bulma's link colour, from the palette rather than the framework's blue. */
+/* Bulma's link color, from the palette rather than the framework's blue. */
 a {
   color: var(--link);
 }
 
-/* A link inside a sentence must stand out by more than its colour, which sits
+/* A link inside a sentence must stand out by more than its color, which sits
    too close to the text around it (WCAG 1.4.1). */
 p a:not(.button, .tag) {
   text-decoration: underline;
@@ -103,7 +103,7 @@ hr {
   margin: var(--sp-4) 0;
 }
 
-/* Bulma fades the colours of its links, buttons, fields, icons and page links,
+/* Bulma fades the colors of its links, buttons, fields, icons and page links,
    and turns the navbar burger's bars into a cross. */
 @media (prefers-reduced-motion: reduce) {
   a,
@@ -297,7 +297,7 @@ a.navbar-item.is-selected {
 
 /* ═══════════════════════════════════════════════════════════
    Buttons — neutral chrome.
-   Hierarchy comes from fill weight, not hue. Colour is reserved
+   Hierarchy comes from fill weight, not hue. Color is reserved
    for genuinely destructive or cautionary actions.
    ═══════════════════════════════════════════════════════════ */
 
@@ -333,7 +333,7 @@ a.navbar-item.is-selected {
   box-shadow: var(--focus-ring);
 }
 
-/* Bulma paints a disabled button in its own colours, by variant. Here it keeps
+/* Bulma paints a disabled button in its own colors, by variant. Here it keeps
    its variant's look, faded; each variant below lists its disabled form. */
 .button[disabled],
 .button.is-disabled {
@@ -354,7 +354,7 @@ a.navbar-item.is-selected {
   height: 2.5rem;
 }
 
-/* Primary = the one action that matters here. Colourless, but the highest
+/* Primary = the one action that matters here. Colorless, but the highest
    contrast thing on screen, so it still wins the eye. */
 .button.is-primary,
 .button.is-primary[disabled] {
@@ -460,7 +460,7 @@ a.navbar-item.is-selected {
   color: var(--warning);
 }
 
-/* Favourite is its own affordance — not a state, not a category. */
+/* Favorite is its own affordance — not a state, not a category. */
 .button.is-fav,
 .button.is-fav[disabled] {
   background-color: transparent;
@@ -516,7 +516,7 @@ a.navbar-item.is-selected {
   color: var(--text-3);
 }
 
-/* A field's icons, which Bulma draws from its own greys and, on focus, its
+/* A field's icons, which Bulma draws from its own grays and, on focus, its
    link blue. */
 .control.has-icons-left,
 .control.has-icons-right {
@@ -619,14 +619,14 @@ a.navbar-item.is-selected {
 
 /* Bulma's `.notification` is deliberately not styled here — inline alerts go
    through `AppAlert`, which draws its severity from the same tokens as the
-   toasts. Styling `.notification` would bring back ad-hoc banners coloured from
+   toasts. Styling `.notification` would bring back ad-hoc banners colored from
    the framework palette. Field validation stays on `.help.is-danger` beside its
    input. */
 
 /* ═══════════════════════════════════════════════════════════
-   Bulma's colour helpers, drawn from the palette
-   Bulma writes them !important, in its own colours (a fixed
-   grey, the framework's state hues), which fall short of the
+   Bulma's color helpers, drawn from the palette
+   Bulma writes them !important, in its own colors (a fixed
+   gray, the framework's state hues), which fall short of the
    contrast the tokens hold in one scheme or the other. Each one
    the views use is matched here, !important as Bulma's is.
    ═══════════════════════════════════════════════════════════ */
@@ -836,7 +836,7 @@ a.navbar-item.is-selected {
   background-color: var(--tag-ink);
 }
 
-/* Matching text colours, for places that colour a tag name inline. A chip's
+/* Matching text colors, for places that color a tag name inline. A chip's
    hue is too light to be text on the light surfaces, so the name takes a share
    of it mixed into the body text, which holds 7:1 on every surface in either
    scheme. */
@@ -1059,7 +1059,7 @@ a.navbar-item.is-selected {
   background: var(--surface-1);
   border: 1px solid var(--border);
 
-  /* The severity reads as a stripe, so colour carries meaning without tinting
+  /* The severity reads as a stripe, so color carries meaning without tinting
      the whole surface, which would make toasts a second palette. */
   border-left: 3px solid var(--text-3);
   border-radius: var(--r-md);

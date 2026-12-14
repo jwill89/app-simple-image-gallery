@@ -170,8 +170,8 @@ onMounted(loadCategories)
         </PageHeader>
 
         <p class="mb-5 has-text-grey">
-          Manage the tag categories used throughout the gallery. Each category has a display colour,
-          which is how tags are colour-coded everywhere they appear.
+          Manage the tag categories used throughout the gallery. Each category has a display color,
+          which is how tags are color-coded everywhere they appear.
         </p>
 
         <!-- Categories Table -->

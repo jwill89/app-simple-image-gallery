@@ -23,14 +23,14 @@ final class TestImages
 
         for ($y = 0; $y < $height; $y++) {
             $shade = (int) (40 + 160 * $y / $height);
-            imageline($image, 0, $y, $width - 1, $y, self::colour($image, $shade, (int) ($shade * 0.8), 200 - intdiv($shade, 2)));
+            imageline($image, 0, $y, $width - 1, $y, self::color($image, $shade, (int) ($shade * 0.8), 200 - intdiv($shade, 2)));
         }
-        imagefilledellipse($image, 200, 180, 220, 240, self::colour($image, 235, 200, 170));
-        imagefilledellipse($image, 160, 160, 30, 20, self::colour($image, 40, 60, 120));
-        imagefilledellipse($image, 240, 160, 30, 20, self::colour($image, 40, 60, 120));
-        imagefilledrectangle($image, 90, 330, 310, 540, self::colour($image, 120, 30, 50));
+        imagefilledellipse($image, 200, 180, 220, 240, self::color($image, 235, 200, 170));
+        imagefilledellipse($image, 160, 160, 30, 20, self::color($image, 40, 60, 120));
+        imagefilledellipse($image, 240, 160, 30, 20, self::color($image, 40, 60, 120));
+        imagefilledrectangle($image, 90, 330, 310, 540, self::color($image, 120, 30, 50));
         imagesetthickness($image, 4);
-        imageline($image, 170, 240, 230, 240, self::colour($image, 150, 40, 40));
+        imageline($image, 170, 240, 230, 240, self::color($image, 150, 40, 40));
 
         return $image;
     }
@@ -39,7 +39,7 @@ final class TestImages
     public static function variant(\GdImage $image): \GdImage
     {
         $copy = self::copy($image);
-        imagefilledrectangle($copy, 150, 150, 173, 173, self::colour($copy, 250, 240, 20));
+        imagefilledrectangle($copy, 150, 150, 173, 173, self::color($copy, 250, 240, 20));
 
         return $copy;
     }
@@ -62,7 +62,7 @@ final class TestImages
         return $decoded;
     }
 
-    /** The image with every channel shifted by $levels, as in a re-save with a different colour profile. */
+    /** The image with every channel shifted by $levels, as in a re-save with a different color profile. */
     public static function brightened(\GdImage $image, int $levels): \GdImage
     {
         $copy = self::copy($image);
@@ -79,14 +79,14 @@ final class TestImages
         return $copy;
     }
 
-    private static function colour(\GdImage $image, int $red, int $green, int $blue): int
+    private static function color(\GdImage $image, int $red, int $green, int $blue): int
     {
         $channel = static fn(int $value): int => max(0, min(255, $value));
-        $colour = imagecolorallocate($image, $channel($red), $channel($green), $channel($blue));
-        if ($colour === false) {
-            throw new \RuntimeException('Could not allocate a colour.');
+        $color = imagecolorallocate($image, $channel($red), $channel($green), $channel($blue));
+        if ($color === false) {
+            throw new \RuntimeException('Could not allocate a color.');
         }
 
-        return $colour;
+        return $color;
     }
 }

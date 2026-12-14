@@ -78,7 +78,7 @@ const mediaAltText = computed(() => `Media #${props.mediaId}`)
 /**
  * Group the applied tags by category so the "Current Tags" cloud reads as
  * labeled sections (Artist / Copyright / General / Meta …) instead of one flat
- * wall. Categories are ordered by their `sortOrder`; tags are alphabetised
+ * wall. Categories are ordered by their `sortOrder`; tags are alphabetized
  * within each group.
  */
 const groupedTags = computed(() => {

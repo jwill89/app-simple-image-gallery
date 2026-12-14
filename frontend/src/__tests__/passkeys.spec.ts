@@ -3,7 +3,7 @@ import { WebAuthnError } from '@simplewebauthn/browser'
 import type * as WebAuthnModule from '@simplewebauthn/browser'
 import type * as UseApiModule from '../composables/useApi'
 import { ApiError } from '../composables/useApi'
-import { passkeyCancelled, passkeyErrorMessage, usePasskeys } from '../composables/usePasskeys'
+import { passkeyCanceled, passkeyErrorMessage, usePasskeys } from '../composables/usePasskeys'
 
 // Passkeys in the browser: options from the server, the browser's answer
 // (faked here, as the server is, by mocking useApi), and the answer sent back.
@@ -66,7 +66,7 @@ describe('signing in', () => {
 
   it('sends nothing back when the browser gave no answer', async () => {
     post.mockResolvedValueOnce(OPTIONS)
-    startAuthentication.mockRejectedValue(new DOMException('cancelled', 'NotAllowedError'))
+    startAuthentication.mockRejectedValue(new DOMException('canceled', 'NotAllowedError'))
 
     await expect(usePasskeys().signIn(() => false)).rejects.toBeInstanceOf(DOMException)
     expect(post).toHaveBeenCalledOnce()
@@ -101,17 +101,17 @@ describe('adding one', () => {
 describe('when one fails', () => {
   const cause = new Error('cause')
 
-  it('tells a cancelled or replaced request from a real failure', () => {
-    expect(passkeyCancelled(new DOMException('closed', 'NotAllowedError'))).toBe(true)
+  it('tells a canceled or replaced request from a real failure', () => {
+    expect(passkeyCanceled(new DOMException('closed', 'NotAllowedError'))).toBe(true)
     expect(
-      passkeyCancelled(
+      passkeyCanceled(
         new WebAuthnError({ message: 'aborted', code: 'ERROR_CEREMONY_ABORTED', cause }),
       ),
     ).toBe(true)
-    expect(passkeyCancelled(new ApiError(401, 'PasskeyNotAccepted', 'Not accepted.'))).toBe(false)
+    expect(passkeyCanceled(new ApiError(401, 'PasskeyNotAccepted', 'Not accepted.'))).toBe(false)
   })
 
-  it('takes a closed or timed-out prompt passed on by the library as cancelled', () => {
+  it('takes a closed or timed-out prompt passed on by the library as canceled', () => {
     const passedOn = (refusal: Error) =>
       new WebAuthnError({
         message: refusal.message,
@@ -120,11 +120,11 @@ describe('when one fails', () => {
       })
 
     expect(
-      passkeyCancelled(passedOn(new DOMException('timed out or not allowed', 'NotAllowedError'))),
+      passkeyCanceled(passedOn(new DOMException('timed out or not allowed', 'NotAllowedError'))),
     ).toBe(true)
-    expect(passkeyCancelled(passedOn(new DOMException('aborted', 'AbortError')))).toBe(true)
-    expect(passkeyCancelled(passedOn(new DOMException('wrong site', 'SecurityError')))).toBe(false)
-    expect(passkeyCancelled(passedOn(new Error('something else')))).toBe(false)
+    expect(passkeyCanceled(passedOn(new DOMException('aborted', 'AbortError')))).toBe(true)
+    expect(passkeyCanceled(passedOn(new DOMException('wrong site', 'SecurityError')))).toBe(false)
+    expect(passkeyCanceled(passedOn(new Error('something else')))).toBe(false)
   })
 
   it("says a passkey is already added, and passes the server's message on", () => {

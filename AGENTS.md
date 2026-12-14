@@ -38,7 +38,7 @@ SaaS. Key features:
 - A nightly **ingest** of files dropped into the media folder, and queued **background work**:
   ingest, Danbooru imports, and rebuilding thumbnails, fingerprints or metadata.
 - A PWA-ish **service worker** for thumbnail caching and adjacent-page prefetch.
-- Light, dark or the device's **colour scheme**, chosen in the navbar and remembered in the browser.
+- Light, dark or the device's **color scheme**, chosen in the navbar and remembered in the browser.
 
 ### Tech stack
 
@@ -128,7 +128,7 @@ SaaS. Key features:
 │   ├── knip.ts                # unused files / exports / dependencies
 │   ├── src/
 │   │   ├── main.ts            # App bootstrap (theme first), global error handler, SW registration
-│   │   ├── theme.ts           # The colour scheme: data-theme on <html>, the reader's pick remembered
+│   │   ├── theme.ts           # The color scheme: data-theme on <html>, the reader's pick remembered
 │   │   ├── storage.ts         # readPreference / writePreference: localStorage that never throws
 │   │   ├── csp.ts             # The page's Content-Security-Policy nonce (Turnstile's script, Reka's styles)
 │   │   ├── router/index.ts    # Routes (lazy-loaded views)
@@ -142,7 +142,7 @@ SaaS. Key features:
 │   │   │                      #   thumbnails.ts (thumbnail URLs + the prefetch message, shared with the worker)
 │   │   ├── sw/                # The service worker: sw.ts (events) + cache.ts (caching, prefetch); built to /sw.js
 │   │   ├── __tests__/         # Vitest specs (*.spec.ts): useApi, endpoints, stores, theme, storage, toast, …
-│   │   ├── tokens.css         # The palette: every colour token, light and dark
+│   │   ├── tokens.css         # The palette: every color token, light and dark
 │   │   └── style.css          # Custom styles and Bulma overrides, drawn from the tokens
 │   └── dist/                  # Vite build output (gitignored); the deploy copies it into backend/public
 │
@@ -205,7 +205,7 @@ The checks CI runs, from `backend/`:
 
 ```bash
 composer lint            # PHP CS Fixer (PER Coding Style 3.0); `composer lint:fix` applies the fixes
-composer analyse         # Larastan level 8 + strict and deprecation rules
+composer analyze         # Larastan level 8 + strict and deprecation rules
 composer rector:check    # current PHP and Laravel idioms, no dead code; `composer rector` applies
 composer test            # Pest, including the contract replay, under a far-off zone (Pacific/Kiritimati)
 composer test:coverage   # the same, then the coverage floor (94% of lines, 86% of methods)
@@ -535,10 +535,10 @@ Keep these invariants when editing auth or routes:
   `lists`) while signed in; `signedIn()` moves the browser's into the account. `toast` drives
   `ToastContainer`; a toast's timer pauses while the pointer or focus is in the toast region, and
   one carrying an action (Undo) stays until it is used or dismissed.
-- **Colour scheme**: `theme.ts` is the one module that sets it. The reader picks Match device, Light
+- **Color scheme**: `theme.ts` is the one module that sets it. The reader picks Match device, Light
   or Dark in the navbar's `ThemeMenu`; the pick is kept in `localStorage` (`theme`) and applied as
   `data-theme="light|dark"` on `<html>`, or no attribute to follow the device. `main.ts` imports
-  it first. Every colour token in `tokens.css` is `light-dark(light, dark)` under `color-scheme:
+  it first. Every color token in `tokens.css` is `light-dark(light, dark)` under `color-scheme:
   light dark`, which the attribute narrows to one scheme, and Bulma reads the same attribute. No
   style has a `prefers-color-scheme` query of its own. Vite's minifier lowers `light-dark()` to
   variables switched on `:root`, so in the built app an element's own `color-scheme` doesn't change
@@ -557,7 +557,7 @@ Keep these invariants when editing auth or routes:
   browser). The login page has a "Sign in with a passkey" button and offers saved passkeys in the
   username field's autofill (`autocomplete="username webauthn"`), a request that waits until
   one is picked; asking with the button cancels it, and leaving the page does too
-  (`cancelPasskeyRequest`). A closed prompt (`passkeyCancelled`) is not an error. The Account
+  (`cancelPasskeyRequest`). A closed prompt (`passkeyCanceled`) is not an error. The Account
   page lists them (`AccountPasskeys`).
 - **The app never loads every tag.** There are thousands. `knownTags` holds the tags seen so far
   (by id), from searches and lookups: a picker searches the server (`store.searchTags`, or
@@ -609,15 +609,15 @@ Keep these invariants when editing auth or routes:
   reintroduce a chain of negations in `AppNavbar` — that's how the per-page select ended up live
   on `/favorites` (which has no pagination) and on the 404 page.
 - **Styling**: the palette is `tokens.css` (`--surface-*`, `--text-*`, `--border*`, the semantic and
-  tag colours), with the `--t-*` type scale, the `--sp-*` space scale and Bulma component overrides
-  in `style.css`, written against those tokens — no raw colour outside `tokens.css`. Every text
+  tag colors), with the `--t-*` type scale, the `--sp-*` space scale and Bulma component overrides
+  in `style.css`, written against those tokens — no raw color outside `tokens.css`. Every text
   pair reaches AAA contrast in both schemes, which `e2e/contrast.spec.ts` measures from the live
   theme; a pair added to the palette is added to it. Chrome is deliberately neutral; there is no brand accent.
-  **Three palettes are kept strictly apart**: chrome (greys), semantic (`--danger`/`--success`/
+  **Three palettes are kept strictly apart**: chrome (grays), semantic (`--danger`/`--success`/
   `--warning`/`--info`, state only), and tag categories (`--tag-<hue>`, display only). Categories
   used to store Bulma state names — Artist was `danger` — so a tag chip and the delete button were
   the same red; migration `20260805000000` moved them to the `tag--<hue>` namespace. Never wire a
-  category to a semantic colour. `constants/categories.ts` maps a category's `color` to
+  category to a semantic color. `constants/categories.ts` maps a category's `color` to
   `tag--<hue>` / `tag-text--<hue>`; keep its `VALID_COLORS` in sync with
   `TagCategory::COLORS` (backend).
 - **Interactive primitives** come from [Reka UI](https://reka-ui.com). Wrappers live in
@@ -720,7 +720,7 @@ Keep these invariants when editing auth or routes:
   whole-image SSIM up to 0.97, so neither a tighter cutoff nor an SSIM floor can tell them from a
   re-saved copy (an SSIM floor was tried and dropped, 2026-11). `Services/Duplicates/RegionDifference`
   can: both thumbnails are resampled to 256², blurred to wash out compression noise, the overall
-  colour offset removed, and the result is the mean difference of the *worst* 8×8 region on any
+  color offset removed, and the result is the mean difference of the *worst* 8×8 region on any
   channel. Calibrated on the droplet against the 26 pairs dismissed in the UI and synthetic
   re-saves: re-saves scored ≤ 32.7, variants ≥ 40.9; coarser regions overlapped, so keep them fine.
   **Tuning:** `DUPLICATE_MAX_DISTANCE` (default 6; re-saves landed 0–5 bits apart) is the Hamming
@@ -819,7 +819,7 @@ Keep these invariants when editing auth or routes:
 - **CI runs lint, static analysis, tests and build**, on shared-tooling's reusable workflows at
   the release `shared/` holds (`.github/workflows/ci.yml`; the docs job fails if the two differ).
   The backend job (`php.yml`) runs `composer audit` + `composer lint` (PHP CS Fixer) +
-  `composer rector:check` + `composer analyse` (Larastan level 8 + strict and deprecation rules) +
+  `composer rector:check` + `composer analyze` (Larastan level 8 + strict and deprecation rules) +
   `composer docs:check` (regenerates `openapi.json`, fails on a diff from git's copy) + `composer test:coverage`
   (Pest, then the coverage floor). The frontend job (`web.yml`) runs `npm audit --omit=dev`, then
   `npm run gen:check` (regenerates `src/types/api.generated.ts`, fails on a diff) + `npm run lint`
@@ -836,7 +836,7 @@ Keep these invariants when editing auth or routes:
   Laravel's own router, so every page comes from `SpaController` under its real policy. Its settings
   (`e2e/env.ts`) override `backend/.env`, and the prepare script refuses to run if Laravel would
   use another database. Every main page must show its data and pass axe at WCAG 2.2 AA and its
-  AAA rules (shared-tooling's `test/a11y`, `[...WCAG_22_AA, 'wcag2aaa']`) in both colour schemes,
+  AAA rules (shared-tooling's `test/a11y`, `[...WCAG_22_AA, 'wcag2aaa']`) in both color schemes,
   every text pair must reach AAA contrast (`contrast.spec.ts`), no page may meet a page error or
   a CSP refusal, every third party a page loads must be named on the privacy page, and a new
   account must keep a favorite across a reload. The specs find elements
@@ -852,7 +852,7 @@ Keep these invariants when editing auth or routes:
 - **OpenAPI is swagger-php 7's spec attributes** (`use OpenApi\Spec as OAS;`). The document is built
   by `tests/Support/OpenApiDocument::builder()`, which both `composer docs` (`bin/openapi.php`) and
   `OpenApiSpecTest` use, so the two can't disagree about how it's built. That builder drops v7's
-  `Properties` augmenter, which would publish every PHP property initialiser on a doc-only response
+  `Properties` augmenter, which would publish every PHP property initializer on a doc-only response
   class as a schema `default`; put a real default on the attribute instead. Give every operation an
   explicit, readable `operationId`. swagger-php 8 moves the spec classes from `OpenApi\Spec` to
   `OpenApi\Attributes`: one `use` line per file, and the package's Rector set handles it.
@@ -958,7 +958,7 @@ Create a view in `views/`, add a lazy route with `meta.title` in `router/index.t
 - [ ] A feature test covers it; the contract replay stays green, and a deliberate contract change
       is in `divergences.php`.
 - [ ] Frontend: types imported from `types/`, API calls via `useApi` + `api/endpoints.ts`, no direct `fetch`.
-- [ ] Frontend: colours from `tokens.css`'s tokens, each animation and transition with its own
+- [ ] Frontend: colors from `tokens.css`'s tokens, each animation and transition with its own
       `prefers-reduced-motion` rule, no inline `<script>` or `style=""`; a new third party is named in
       the CSP and on the privacy page.
 - [ ] Bump `CACHE_VERSION` (`src/sw/cache.ts`) only if cached entries would be wrong for the
