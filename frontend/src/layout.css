@@ -1,0 +1,8 @@
+/* ═══════════════════════════════════════════════════════════
+   Gallery — the pages' layout: object and helper classes
+
+   Each class is written when the first screen that needs it moves off
+   Bulma's columns, level and spacing helpers (plans/kit-rollout.md),
+   on tokens.css's scales. It is in no layer, so a helper on a kit
+   component wins over the kit's own style.
+   ═══════════════════════════════════════════════════════════ */

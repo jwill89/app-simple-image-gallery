@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The ring around whatever has keyboard focus is darker on light pages and lighter on dark ones, so it stands out more.
+
 ### Fixed
 
 - On the Duplicates page, each checkbox and "Not a Duplicate" button tells a screen reader which item or pair it is for.

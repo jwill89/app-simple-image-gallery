@@ -1,0 +1,23 @@
+/* ═══════════════════════════════════════════════════════════
+   Gallery — the cascade's layers, in order, imported before
+   every other stylesheet (main.ts)
+
+     base  Bulma, Font Awesome's stylesheet and style.css
+     kit   the component kit's own styles
+
+   A later layer beats an earlier one, and a rule in no layer beats
+   both, whatever their selectors weigh: that is where the components'
+   own styles, layout.css and the tokens sit.
+
+   style.css shares Bulma's layer rather than sitting over it. Bulma's
+   heavier selectors win some of the contests between the two, and the
+   screens are drawn with that result: a table's stripes and headings,
+   the corners of joined buttons, a tag's size in a list of them. Bulma
+   goes once the last screen is on the kit (plans/kit-rollout.md).
+   ═══════════════════════════════════════════════════════════ */
+
+@layer base, kit;
+
+@import url('bulma/css/bulma.min.css') layer(base);
+@import url('@fortawesome/fontawesome-svg-core/styles.css') layer(base);
+@import url('./style.css') layer(base);

@@ -311,8 +311,12 @@ async function deleteAccount() {
 </template>
 
 <style scoped>
-.account-page {
-  max-width: 48rem;
+/* In Bulma's layer, where its container's own widths still win from 1216px up, as they
+   always have on this page. */
+@layer base {
+  .account-page {
+    max-width: 48rem;
+  }
 }
 
 .section-note {

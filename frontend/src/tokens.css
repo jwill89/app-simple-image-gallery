@@ -48,9 +48,9 @@
   --text-3: light-dark(#4b4f55, #aeb1b5);
 
   /* ── Focus and links: functional, not a brand accent ──── */
-  --focus: light-dark(#2f6f86, #7fb3c8);
-  --focus-ring: 0 0 0 2px var(--focus);
   --link: light-dark(#225163, #8fbdcf);
+  --focus: var(--link); /* one ring everywhere, the component kit's too, at 7:1 on every surface */
+  --focus-ring: 0 0 0 2px var(--focus);
 
   /* ── Semantic: state only ─────────────────────────────────
      Each is a text color on the surfaces and a fill under its

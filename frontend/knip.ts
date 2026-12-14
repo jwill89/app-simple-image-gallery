@@ -8,6 +8,14 @@ const config: KnipConfig = {
   // in main.ts, never imported. (The end-to-end run's prepare script is found in
   // playwright.config.ts's server command.)
   entry: ['src/sw/sw.ts'],
+  // Knip doesn't read stylesheets by itself, and layers.css is what imports Bulma: each
+  // of a stylesheet's imports is handed to it as a script's.
+  compilers: {
+    css: (text: string) =>
+      [...text.matchAll(/@import url\(('[^']+')\)/g)]
+        .map(([, path = '']) => `import ${path}`)
+        .join('\n'),
+  },
   // The end-to-end run's server is PHP, the backend's, never an npm package.
   ignoreBinaries: ['php'],
   ignore: [

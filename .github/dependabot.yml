@@ -40,6 +40,9 @@ updates:
       # Held on purpose: TypeScript stays on 6.x until vue-tsc supports TypeScript 7.1.
       - dependency-name: typescript
         update-types: ['version-update:semver-major']
+      # Held on purpose to the version the component kit pins, so the app installs one
+      # copy; it moves by hand when a later kit release does (AGENTS.md §10).
+      - dependency-name: reka-ui
       # The lint and format tools move to a new major once, together with the plugins
       # and configs that must match, and reach here with `task shared:update`; a
       # plugin of our own for one moves with it. Minors and patches still come here.

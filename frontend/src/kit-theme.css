@@ -1,0 +1,60 @@
+/* ═══════════════════════════════════════════════════════════
+   Gallery — the component kit in the gallery's colors, type and spaces
+
+   The kit draws no color of its own: each of its color tokens is set
+   here, from one of tokens.css's, so both schemes follow. Its other
+   tokens keep the kit's value unless the gallery has its own.
+   kitTheme.spec.ts holds the list complete, and e2e/contrast.spec.ts
+   measures every pair the kit draws.
+   ═══════════════════════════════════════════════════════════ */
+
+:root {
+  /* ── Surfaces and text ────────────────────────────────── */
+  --kit-surface: var(--surface-0);
+  --kit-surface-raised: var(--surface-1);
+  --kit-surface-sunken: var(--surface-2);
+  --kit-text: var(--text-1);
+  --kit-text-muted: var(--text-2); /* --text-3 is a hair under 7:1 on an alert's wash */
+
+  /* ── The accent is the text color: the chrome carries no hue ── */
+  --kit-accent: var(--text-1);
+  --kit-on-accent: var(--surface-0);
+
+  /* ── Edges ────────────────────────────────────────────── */
+  --kit-focus-ring: var(--focus);
+  --kit-control-border: var(--border-strong);
+  --kit-hairline: var(--border);
+
+  /* ── State ────────────────────────────────────────────── */
+  --kit-danger: var(--danger);
+  --kit-on-danger: var(--danger-fg);
+  --kit-success: var(--success);
+  --kit-warning: var(--warning);
+  --kit-info: var(--info);
+
+  /* ── Type ─────────────────────────────────────────────── */
+  --kit-font-body: var(--font-sans);
+  --kit-font-code: var(--font-mono);
+
+  /* The two scales name their steps apart: the kit's md sits over its base,
+     and the gallery's --t-md under. */
+  --kit-text-size-xs: var(--t-xs);
+  --kit-text-size-sm: var(--t-sm);
+  --kit-text-size-base: var(--t-base);
+  --kit-text-size-md: var(--t-lg);
+  --kit-text-size-lg: var(--t-lg);
+  --kit-text-size-xl: var(--t-xl);
+
+  /* ── Space and shape ──────────────────────────────────── */
+  --kit-space-2xs: var(--sp-1);
+  --kit-space-xs: var(--sp-2);
+  --kit-space-sm: var(--sp-3);
+  --kit-space-md: var(--sp-4);
+  --kit-space-lg: var(--sp-5);
+  --kit-space-xl: var(--sp-6);
+  --kit-radius-sm: var(--r-sm);
+  --kit-radius-md: var(--r-md);
+
+  /* The navbar is fixed over the top of the page. */
+  --kit-toast-inset-top: var(--navbar-h);
+}

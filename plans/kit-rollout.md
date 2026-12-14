@@ -2,7 +2,7 @@
 
 Written 2026-12-01 against shared-components-vue v0.16.1, from the Gallery's code. The kit's own plan, and the order every app moves in, is shared-components-vue's `PLAN.md`; this file covers only what is the Gallery's. It closes the Layout departure in AGENTS.md, which ends "on the move onto the component kit".
 
-**Status:** steps 1 to 3 are done, and nothing on screen has moved yet: step 4, which installs the kit, is next, once the owner has reviewed step 3's tests. The owner confirmed the Gallery as the next app to move on 2026-12-14.
+**Status:** steps 1 to 5 are done: the kit, v0.23.1, is installed and themed, and no screen has moved yet. Step 6, the shared pieces, is next. The owner confirmed the Gallery as the next app to move on 2026-12-14.
 
 ## Why the Gallery goes early
 
@@ -61,9 +61,10 @@ Danger is already one color for words and fills, with `--danger-fg` on it, as th
 
 ## The cascade
 
-- Bulma's stylesheet moves from `main.ts` into `layers.css`: `@layer base, kit;` and then `@import 'bulma/css/bulma.min.css' layer(base);`. Its button and link resets, its minireset and its element rules then sit under the kit, and `style.css`'s overrides, which are unlayered, still beat it, so nothing of the Gallery's changes until a screen moves.
-- `style.css`'s own element rules (`html`, `body`, `a`, `:focus-visible`, `code`, `pre`, `hr`, the reduced-motion `a, button`) move into `@layer base` with it.
-- `App.vue` already hands the page's nonce to Reka's `ConfigProvider`, which the kit's Select needs for its own `<style>`.
+- `layers.css`, imported first, orders the layers: `@layer base, kit;`. Bulma, Font Awesome's stylesheet and `style.css` are imported into `base`, in that order, so Bulma's button and link resets, its minireset and every element rule sit under the kit.
+- **`style.css` goes into `base` with Bulma, not over it** (found in step 4; the plan had left its overrides unlayered). Bulma's heavier selectors win some of the contests between the two today, so lifting `style.css` over Bulma would have changed what shows: the stripes, hover and headings of every table, the corners of the joined Previous and Next buttons, a tag's size on a media item's page, the wide pages above 1408 px. The text color helpers would have gone Bulma's way instead, since layers turn `!important` around. In one layer the two meet as they always have.
+- Components' scoped styles, `layout.css` and the tokens stay unlayered, over both. One scoped rule loses to a heavier Bulma selector and is written in `@layer base` to keep losing to it: the Account page's 48rem width (`AccountView`), which has only ever held below 1216 px.
+- `App.vue` already hands the page's nonce to Reka's `ConfigProvider`, which the kit's Select needs for its own `<style>`. That reaches the kit only while both use one copy of Reka UI, so the Gallery holds it at the kit's exact version (AGENTS.md §10).
 
 ## Tests
 
@@ -76,9 +77,10 @@ Danger is already one color for words and fills, with `--danger-fg` on it, as th
 1. Ship the uncommitted release. **Done:** v8.0.0 and v8.0.1 on 2026-11-16, then v8.1.0.
 2. Vue to 3.5.46 or later and Reka UI to 2.12.0, the kit's. **Done** in v8.1.0: Vue 3.5.47 and Reka UI 2.12.0 are installed.
 3. The admin end-to-end specs, green on today's screens. **Done** 2026-12-14.
-4. `layers.css` with Bulma in `base`; install the kit from its release file; `kit-theme.css` with its spec (every kit token set, each from a Gallery token); `e2e/contrast.spec.ts` runs the kit's `TOKEN_PAIRS` in both schemes; `--focus` points at `--link`; the kit's `style.css`; the toast, confirm and lightbox hosts. Nothing on screen changes yet but the ring's color.
-5. `layout.css`, empty to start; it grows as screens move.
-6. The shared pieces, everywhere at once: the dialogs, toasts, alerts and states, the spinner, the page header and its crumbs, the tooltip, the skip link.
+4. `layers.css` with Bulma in `base`; install the kit from its release file; `kit-theme.css` with its spec (every kit token set, each from a Gallery token); `e2e/contrast.spec.ts` runs the kit's `TOKEN_PAIRS` in both schemes; `--focus` points at `--link`; the kit's `style.css`; the confirm and lightbox hosts. Nothing on screen changes yet but the ring's color. **Done** 2026-12-14, with v0.23.1: 437 views of the pages, their dialogs and menus were compared before and after, by computed styles and by picture, at 390 and 1280 px in both schemes and at 1600 px in the light one. Until Bulma goes, every page loads both: the built stylesheet is 827 KB (86 KB gzipped), and the entry script is 10 KB larger gzipped.
+   - **The toast host moved to step 6**, where it takes `ToastContainer`'s place. Mounted beside it, every page has two landmarks named "Notifications (F8)", one always empty, and axe refuses them.
+5. `layout.css`, empty to start; it grows as screens move. **Done** with step 4.
+6. The shared pieces, everywhere at once: the dialogs, toasts (KitToastHost mounted as ToastContainer goes), alerts and states, the spinner, the page header and its crumbs, the tooltip, the skip link.
 7. Screen by screen, the public pages first and the admin last: buttons, fields and form controls onto the kit, layout and type onto `layout.css`, each screen's flow green before and after. The menus and ThemeMenu onto KitMenu, PaginationBar onto KitPagination, TagMultiSelect onto KitCombobox with its own search, the passkeys onto `usePasskeys()` and KitPasskeyList, AppLightbox onto KitLightbox (which swipes, and pinches into a picture once the kit has the pinch TarotGen.io's plan asks of it), the heart onto KitIconButton's `pressed`, Turnstile onto KitTurnstileWidget, and UploadView's file input onto KitFileField with its drop zone.
 8. Bulma comes out with its last class; ESLint refuses `bulma`; `style.css`'s overrides of it are deleted; AGENTS.md's Styling row and Layout departure are rewritten, and its note that `.notification` is left unstyled goes with Bulma.
 

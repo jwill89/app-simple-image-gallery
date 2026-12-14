@@ -1,6 +1,7 @@
 // The page-side code below runs in the browser, against its DOM.
 /// <reference lib="dom" />
 import type { Page } from '@playwright/test'
+import { TOKEN_PAIRS, backgroundCss, describePair } from '@jwill89/shared-components-vue/contrast'
 import { expect, test } from './fixtures.ts'
 
 /**
@@ -11,7 +12,9 @@ import { expect, test } from './fixtures.ts'
  *
  * A pair names its colors as CSS, the theme's tokens included, and what it sits on as
  * layers from the bottom up, each laid over the one below where it is see-through. A
- * new token, surface or hover state adds its pairs here.
+ * new token, surface or hover state adds its pairs here. The component kit names its own
+ * pairs, the washes and hovers its components mix among them, and each is measured in the
+ * colors kit-theme.css gives it.
  */
 
 type Kind = 'text' | 'large text' | 'non-text'
@@ -23,6 +26,8 @@ interface Pair {
   /** The background, bottom layer first. */
   on: string[]
   kind?: Kind
+  /** The ratio it must reach, where that isn't its kind's. */
+  floor?: number
 }
 
 /**
@@ -132,6 +137,15 @@ const pairs: Pair[] = [
     on: ['rgb(255 255 255)', 'rgb(0 0 0 / 65%)'],
     kind: 'non-text',
   },
+
+  // The component kit's, each held to the floor the kit gives it.
+  ...TOKEN_PAIRS.map((pair): Pair => ({
+    name: describePair(pair),
+    fg: v(`kit-${pair.fg}`),
+    on: [backgroundCss(pair.bg)],
+    kind: pair.kind === 'text' ? 'text' : 'non-text',
+    floor: pair.floor,
+  })),
 ]
 
 const required: Record<Kind, number> = { text: 7, 'large text': 4.5, 'non-text': 3 }
@@ -227,7 +241,10 @@ test('every color pair reaches AAA in both schemes, followed or picked', async (
     for (const [i, { name, ratio }] of followed.entries()) {
       const kind = pairs[i]?.kind ?? 'text'
       const exception = exceptions.get(name)
-      const needs = exception === undefined ? required[kind] : Math.max(exception, floor[kind])
+      const needs =
+        exception === undefined
+          ? (pairs[i]?.floor ?? required[kind])
+          : Math.max(exception, floor[kind])
       const level = ratio >= required[kind] ? 'AAA' : ratio >= floor[kind] ? 'AA' : 'fails AA'
       const line = `${scheme}: ${name} ${ratio.toFixed(2)}:1 (${kind}, ${level})`
       report.push(line)

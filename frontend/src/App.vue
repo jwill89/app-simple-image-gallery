@@ -2,6 +2,7 @@
 import { ref, onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { START_LOCATION, useRouter } from 'vue-router'
 import { ConfigProvider, TooltipProvider } from 'reka-ui'
+import { KitConfirmHost, KitLightboxHost } from '@jwill89/shared-components-vue'
 import { cspNonce } from './csp'
 import { useGalleryStore } from './stores/gallery'
 import { useAuthStore } from './stores/auth'
@@ -91,6 +92,11 @@ onUnmounted(() => {
           </ErrorBoundary>
         </main>
         <AppFooter />
+        <!-- The component kit's confirm dialog and lightbox, each drawn here for any page
+             that calls for one. Its toast host waits to take ToastContainer's place: both
+             are a landmark named "Notifications (F8)", and a page has one. -->
+        <KitConfirmHost />
+        <KitLightboxHost />
         <ToastContainer />
       </div>
     </TooltipProvider>

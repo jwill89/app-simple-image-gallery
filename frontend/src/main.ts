@@ -1,4 +1,5 @@
 import './theme' // the reader's color scheme, on <html> before the app mounts
+import './layers.css' // the cascade's layers, named before any stylesheet that sits in one
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -7,10 +8,10 @@ import App from './App.vue'
 import { useToastStore } from './stores/toast'
 import './fontawesome' // the icon register (adds every icon the gallery uses to the library)
 
-import 'bulma/css/bulma.min.css'
-import '@fortawesome/fontawesome-svg-core/styles.css'
+import '@jwill89/shared-components-vue/style.css'
 import './tokens.css'
-import './style.css'
+import './kit-theme.css'
+import './layout.css'
 
 const pinia = createPinia()
 const app = createApp(App)

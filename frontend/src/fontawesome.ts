@@ -10,7 +10,7 @@
  * lacks means adding that style to the kit first, which enlarges the kit for
  * everything that installs it.
  *
- * svg-core's stylesheet is imported in main.ts rather than injected at runtime, so the
+ * svg-core's stylesheet is imported in layers.css rather than injected at runtime, so the
  * page needs no inline style for it.
  */
 import { config, library } from '@fortawesome/fontawesome-svg-core'

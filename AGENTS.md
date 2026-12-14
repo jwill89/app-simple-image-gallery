@@ -51,7 +51,7 @@ SaaS. Key features:
 | API docs | swagger-php 7 attributes → committed `backend/openapi.json`, served at `/api/openapi.json` and drawn at `/api/docs` by Swagger UI (`swagger-ui-dist`, from the build) |
 | Frontend | **Vue 3** (`<script setup>` + Composition API), TypeScript, [Pinia](https://pinia.vuejs.org/), Vue Router, `@simplewebauthn/browser` (passkeys) |
 | Build | **Vite** on Node **26+** (outputs to `frontend/dist`) |
-| Styling | **Bulma 1.x** components and layout helpers, the palette in `tokens.css` (light and dark through `light-dark()`) and the rest in `style.css`, Font Awesome Pro from the kit package `@awesome.me/kit-4f2bd9b614` through `<font-awesome-icon>` |
+| Styling | **Bulma 1.x** components and layout helpers, which the component kit, [shared-components-vue](https://github.com/jwill89/shared-components-vue), is replacing screen by screen (`plans/kit-rollout.md`); the palette in `tokens.css` (light and dark through `light-dark()`), the kit's colors drawn from it in `kit-theme.css`, and the rest in `style.css`; Font Awesome Pro from the kit package `@awesome.me/kit-4f2bd9b614` through `<font-awesome-icon>` |
 | Tests | **Pest 5** (`backend/tests/`, in-memory SQLite) + **Vitest** (`frontend/src/__tests__/`, jsdom) + **Playwright** with axe (`frontend/e2e/`, the built SPA served through Laravel, under its real Content-Security-Policy) |
 | Shared tooling | **[shared-tooling](https://github.com/jwill89/shared-tooling)**, the submodule at `shared/`: lint, test, CI and deploy settings every project uses |
 
@@ -143,7 +143,10 @@ SaaS. Key features:
 │   │   │                      #   thumbnails.ts (thumbnail URLs + the prefetch message, shared with the worker)
 │   │   ├── sw/                # The service worker: sw.ts (events) + cache.ts (caching, prefetch); built to /sw.js
 │   │   ├── __tests__/         # Vitest specs (*.spec.ts): useApi, endpoints, stores, theme, storage, toast, …
+│   │   ├── layers.css         # The cascade's layers: base (Bulma, Font Awesome, style.css), then kit
 │   │   ├── tokens.css         # The palette: every color token, light and dark
+│   │   ├── kit-theme.css      # The component kit's tokens, each set from one of the gallery's
+│   │   ├── layout.css         # Object and helper classes for the screens that have left Bulma
 │   │   └── style.css          # Custom styles and Bulma overrides, drawn from the tokens
 │   └── dist/                  # Vite build output (gitignored); the deploy copies it into backend/public
 │
@@ -610,8 +613,8 @@ Keep these invariants when editing auth or routes:
   reintroduce a chain of negations in `AppNavbar` — that's how the per-page select ended up live
   on `/favorites` (which has no pagination) and on the 404 page.
 - **Styling**: the palette is `tokens.css` (`--surface-*`, `--text-*`, `--border*`, the semantic and
-  tag colors), with the `--t-*` type scale, the `--sp-*` space scale and Bulma component overrides
-  in `style.css`, written against those tokens — no raw color outside `tokens.css`. Every text
+  tag colors), with the `--t-*` type scale and the `--sp-*` space scale, and the Bulma component overrides
+  are in `style.css`, written against those tokens — no raw color outside `tokens.css`. Every text
   pair reaches AAA contrast in both schemes, which `e2e/contrast.spec.ts` measures from the live
   theme; a pair added to the palette is added to it. Chrome is deliberately neutral; there is no brand accent.
   **Three palettes are kept strictly apart**: chrome (grays), semantic (`--danger`/`--success`/
@@ -621,6 +624,8 @@ Keep these invariants when editing auth or routes:
   category to a semantic color. `constants/categories.ts` maps a category's `color` to
   `tag--<hue>` / `tag-text--<hue>`; keep its `VALID_COLORS` in sync with
   `TagCategory::COLORS` (backend).
+- **The cascade** is in layers (`layers.css`, the first stylesheet `main.ts` imports): `base` holds Bulma, Font Awesome's stylesheet and `style.css`, `kit` the component kit's styles over them, and what is in neither beats both: components' scoped styles, `layout.css` and the tokens. `style.css` shares Bulma's layer because Bulma's heavier selectors win some of the contests between them (a table's stripes, the corners of joined buttons, a tag's size in a list) and the screens are drawn with that result; moved out of the layer, it would win them all. A scoped rule now always beats Bulma and `style.css`, however light its selector, so one that must still lose to them is written in `@layer base` (`AccountView`'s width). Layers turn `!important` around: the base layer's beats everything.
+- **The component kit** (`@jwill89/shared-components-vue`) is installed from a release's file by URL, so a later release is taken by installing its file. It draws no color of its own: `kit-theme.css` sets each of its color tokens from one of `tokens.css`'s, `kitTheme.spec.ts` fails on one left out, misspelled or not from the palette, and `contrast.spec.ts` measures every pair the kit names. `App.vue` mounts its confirm and lightbox hosts once. Its toast host takes `ToastContainer`'s place when the toasts move, never a place beside it: each is a landmark named "Notifications (F8)", and axe refuses two. It pins Reka UI to one version, and `package.json` holds the gallery to the same one (§10).
 - **Interactive primitives** come from [Reka UI](https://reka-ui.com). Wrappers live in
   `components/`: `AppDialog` (all modals; pass `destructive` for irreversible actions and it swaps
   to `AlertDialog`), `AppMenu`/`AppMenuItem`, `AppTooltip`, `AppLightbox`, plus `TagMultiSelect`
@@ -877,6 +882,7 @@ Keep these invariants when editing auth or routes:
   install the combination without complaint. Still true of 3.3.14 (2026-11): its only addition is
   following `typescript` when it is aliased to `@typescript/typescript6`. Stay on `~6.0.3` until
   vue-tsc ships TS 7 support.
+- **Reka UI stays on the component kit's version**, an exact pin in `frontend/package.json` that Dependabot leaves alone. The kit depends on one exact Reka release; a different one here would install a second copy, and what `App.vue` provides through its own (`ConfigProvider`'s nonce, `TooltipProvider`) wouldn't reach the kit's components, so the Content-Security-Policy would refuse their styles. It moves with the kit: `npm ls reka-ui` shows one copy. The hold ends when the gallery no longer imports Reka itself.
 - **Version bumps are the release trigger.** CI tags and publishes `v<version>` from `frontend/package.json` using the matching `## [<version>]` section of `CHANGELOG.md` as the release body. A release bumps the version in `frontend/package.json` and `package-lock.json` (`npm version x.y.z --no-git-tag-version`), the one place it is written: `config/gallery.php` reads it from `package.json` for `GET /api/version` (the deploy ships the release's copy beside the app; a checkout reads `../frontend/package.json`), and the footer from the build. It turns `## [Unreleased]` into its section with a compare link, and lands on `main`; once CI is green and has tagged it, `task deploy` ships that tag, and nothing untagged without `-Preview`. The **HTTP contract version is separate** — `App\OpenApi\OpenApiSpec::API_VERSION` — and only moves when the API surface changes; after moving it, run `composer docs`.
 
 ---
