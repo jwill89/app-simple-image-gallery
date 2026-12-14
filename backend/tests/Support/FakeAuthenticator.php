@@ -29,7 +29,7 @@ final class FakeAuthenticator
     public readonly string $credentialId;
 
     /** The account handle the options it was made with gave. */
-    private string $userHandle = '';
+    public string $userHandle = '';
 
     private int $counter = 0;
 

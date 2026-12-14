@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Adopted the shared American English standard: the app's text now reads color (the tag legend, the privacy and accessibility pages, and tag categories).
 
+### Fixed
+
+- A passkey added in Safari on an iPhone or iPad signs in, where some were refused every time. One already refused stays so until it is removed and added again.
+
 ### Security
 
 - Passkey sign-in, request handling, links and email take their libraries' latest security fixes.

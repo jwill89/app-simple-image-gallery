@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
+use App\Models\Passkey;
 use App\Models\User;
 use Illuminate\Testing\TestResponse;
-use Laravel\Passkeys\Passkey;
 use ParagonIE\ConstantTime\Base64UrlSafe;
 use Symfony\Component\HttpFoundation\Response;
 use Tests\Support\FakeAuthenticator;
@@ -71,6 +71,20 @@ test('an account adds a passkey with its password, then signs in with it alone',
     signInWithPasskey($elsewhere, $phone)->assertOk()->assertJsonPath('user.username', 'reader')->assertJsonMissingPath('token');
     $elsewhere->send('GET', '/api/auth/session')->assertJsonPath('user.username', 'reader');
     expect(Passkey::query()->firstOrFail()->last_used_at)->not->toBeNull();
+});
+
+test('a passkey added when account handles were raw bytes still signs in', function (): void {
+    $phone = new FakeAuthenticator();
+    addPasskey(readerBrowser(), $phone);
+    $passkey = Passkey::query()->firstOrFail();
+    expect($phone->userHandle)->toMatch('/^[0-9a-f]{64}$/D')
+        ->and($passkey->credential['userHandle'] ?? null)->toBe(Base64UrlSafe::encodeUnpadded($phone->userHandle));
+
+    // The passkey and its row both keep the handle it was made with.
+    $phone->userHandle = (string) hex2bin($phone->userHandle);
+    $passkey->update(['credential' => [...$passkey->credential, 'userHandle' => Base64UrlSafe::encodeUnpadded($phone->userHandle)]]);
+
+    signInWithPasskey(new TestBrowser(), $phone)->assertOk()->assertJsonPath('user.username', 'reader');
 });
 
 test('an unnamed passkey is named after where it is kept, or just "Passkey"', function (): void {
