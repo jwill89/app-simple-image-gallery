@@ -317,6 +317,7 @@ watch(authenticated, (isAdmin) => {
                         <input
                           type="checkbox"
                           :checked="isSelected(match.media1.mediaId)"
+                          :aria-label="`Select media #${match.media1.mediaId}`"
                           @change="toggleSelect(match.media1.mediaId)"
                         />
                         &nbsp;Select
@@ -367,6 +368,7 @@ watch(authenticated, (isAdmin) => {
                         <input
                           type="checkbox"
                           :checked="isSelected(match.media2.mediaId)"
+                          :aria-label="`Select media #${match.media2.mediaId}`"
                           @change="toggleSelect(match.media2.mediaId)"
                         />
                         &nbsp;Select
@@ -417,6 +419,7 @@ watch(authenticated, (isAdmin) => {
                         dismissing === `${match.media1.mediaId}:${match.media2.mediaId}`,
                     }"
                     :disabled="dismissing !== null"
+                    :aria-label="`Not a Duplicate: media #${match.media1.mediaId} and #${match.media2.mediaId}`"
                     title="Mark as not a duplicate — hides this pair from future reports"
                     @click="dismissPair(match)"
                   >

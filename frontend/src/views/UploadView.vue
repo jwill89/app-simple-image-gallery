@@ -589,12 +589,12 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
           <div class="level mb-3">
             <div class="level-left">
               <div class="level-item">
-                <h3 class="title is-6 mb-0">
+                <h2 class="title is-6 mb-0">
                   {{ selectedFiles.length }} file(s) selected
                   <span class="has-text-grey has-text-weight-normal"
                     >({{ formatSize(totalSize) }})</span
                   >
-                </h3>
+                </h2>
               </div>
             </div>
             <div class="level-right">

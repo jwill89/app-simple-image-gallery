@@ -28,8 +28,20 @@ export const SERVER_ROUTER = join(
   'vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php',
 )
 
-/** One of the fixture's thumbnails, served for every thumbnail the pages ask for. */
-export const THUMBNAIL = join(BACKEND_DIR, 'tests/Fixtures/media/thumbs/dupe-a1@2x.webp')
+/** The fixture's thumbnails, for the pairs a duplicate scan compares. */
+export const FIXTURE_THUMBNAILS = join(BACKEND_DIR, 'tests/Fixtures/media/thumbs')
+/** One of them, served for every thumbnail the pages ask for. */
+export const THUMBNAIL = join(FIXTURE_THUMBNAILS, 'dupe-a1@2x.webp')
+/** A duplicate scan's report on the fixture's media, for the Duplicates page to open on. */
+export const SCAN_REPORT = join(BACKEND_DIR, 'tests/Fixtures/dupes/dupes-2026-10-30.json')
+/** Files to upload: a small picture, and a text file named as one. */
+export const UPLOADS = join(BACKEND_DIR, 'tests/Fixtures/uploads')
+
+/**
+ * The run's admin, whom prepare.ts adds to the throwaway database, since sign-up never
+ * makes one. The account exists nowhere else.
+ */
+export const ADMIN = { username: 'e2e-admin', password: 'correct horse battery' }
 
 /**
  * What the Laravel app runs with, on top of backend/.env (real environment variables win
@@ -51,6 +63,9 @@ export const backendEnv: Record<string, string> = {
   GALLERY_URL: SITE_URL,
   GALLERY_MEDIA_PATH: join(DATA_DIR, 'media'),
   GALLERY_DUPES_PATH: join(DATA_DIR, 'dupes'),
+  // The duplicate scan's own cutoffs, whatever backend/.env tunes them to.
+  GALLERY_DUPLICATE_MAX_DISTANCE: '',
+  GALLERY_DUPLICATE_MAX_REGION_DIFF: '',
   // The policy enforced, whatever backend/.env says.
   GALLERY_CSP_REPORT_ONLY: 'false',
   // Turnstile off, as in local development, and no Danbooru account.

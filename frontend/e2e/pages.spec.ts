@@ -1,6 +1,5 @@
 import type { Page } from '@playwright/test'
-import { WCAG_22_AA, axeViolations } from '@jwill89/test-a11y'
-import { expect, test } from './fixtures.ts'
+import { axeFindings, expect, test } from './fixtures.ts'
 
 /**
  * The main pages, each opened by its own URL in each color scheme: it shows its heading
@@ -49,8 +48,6 @@ const pages: { path: string; heading: string; shows?: (page: Page) => Promise<vo
   },
 ]
 
-const tags = [...WCAG_22_AA, 'wcag2aaa']
-
 /** Makes an account and signs this browser in with it. */
 async function signUp(page: Page, username: string) {
   await page.goto('/register')
@@ -70,7 +67,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
         await page.goto(path)
         await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible()
         await shows?.(page)
-        expect(await axeViolations(page, { tags })).toEqual([])
+        expect(await axeFindings(page)).toEqual([])
       })
     }
 
@@ -80,7 +77,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await page.goto('/account')
       await expect(page.getByRole('heading', { name: username, exact: true })).toBeVisible()
       await expect(page.getByRole('heading', { name: 'Passkeys', exact: true })).toBeVisible()
-      expect(await axeViolations(page, { tags })).toEqual([])
+      expect(await axeFindings(page)).toEqual([])
     })
   })
 }

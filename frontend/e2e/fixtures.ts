@@ -1,5 +1,26 @@
-import { test as base, expect } from '@playwright/test'
+// The page-side code below runs in the browser, against its DOM.
+/// <reference lib="dom" />
+import { test as base, expect, type Page } from '@playwright/test'
+import { WCAG_22_AA, axeViolations } from '@jwill89/test-a11y'
 import { SITE_URL, THUMBNAIL } from './env.ts'
+
+/**
+ * What axe finds wrong with the page as it stands, held to WCAG 2.2 AA and axe's AAA
+ * rules (enhanced contrast among them). It waits first for the transitions under way to
+ * finish, or axe would measure a color halfway between two the page uses. A spinner never
+ * finishes, so it isn't waited for.
+ */
+export async function axeFindings(page: Page): Promise<string[]> {
+  await page.evaluate(() =>
+    Promise.allSettled(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
+        .map((animation) => animation.finished),
+    ),
+  )
+  return axeViolations(page, { tags: [...WCAG_22_AA, 'wcag2aaa'] })
+}
 
 /** What the browser reports when the gallery's Content-Security-Policy refuses something. */
 interface Policy {

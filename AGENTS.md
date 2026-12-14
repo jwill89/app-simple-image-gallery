@@ -119,7 +119,8 @@ SaaS. Key features:
 ├── frontend/                  # Vue 3 + Vite source
 │   ├── vite.config.ts         # Vite + Vitest config (build outDir, dev proxy, test block, the service worker's build)
 │   ├── playwright.config.ts   # The end-to-end run: the built SPA through Laravel on PHP's server, a throwaway database
-│   ├── e2e/                   # Its specs (*.spec.ts), settings (env.ts) and database prepare script (server/)
+│   ├── e2e/                   # Its specs (*.spec.ts), settings (env.ts), tests' fixtures (fixtures.ts; admin.ts signs
+│   │                          #   the run's admin in) and database prepare script (server/)
 │   ├── tsconfig.{app,sw,node,vitest}.json  # the app (DOM), the service worker (WebWorker), the Vite config, the specs
 │   ├── vitest.setup.ts        # Vitest setup (pins TZ=UTC)
 │   ├── eslint.config.ts       # shared config (@jwill89/lint-web, from shared/lint/web) + this project's rules
@@ -831,16 +832,20 @@ Keep these invariants when editing auth or routes:
   `.gitattributes` match shared-tooling's, and checks the workflow refs. The e2e job (`e2e.yml`)
   runs `npm run test:e2e` once the backend and frontend jobs pass: `frontend/playwright.config.ts`
   builds the SPA, and `e2e/server/prepare.ts` migrates a throwaway SQLite database, loads it with
-  the contract fixture, puts the build's `index.html` where the deploy puts it and the rest of
-  the build in a public folder of its own; PHP's built-in server then serves it all through
-  Laravel's own router, so every page comes from `SpaController` under its real policy. Its settings
-  (`e2e/env.ts`) override `backend/.env`, and the prepare script refuses to run if Laravel would
-  use another database. Every main page must show its data and pass axe at WCAG 2.2 AA and its
-  AAA rules (shared-tooling's `test/a11y`, `[...WCAG_22_AA, 'wcag2aaa']`) in both color schemes,
-  every text pair must reach AAA contrast (`contrast.spec.ts`), no page may meet a page error or
-  a CSP refusal, every third party a page loads must be named on the privacy page, and a new
-  account must keep a favorite across a reload. The specs find elements
+  the contract fixture and an admin account, puts the build's `index.html` where the deploy puts
+  it and the rest of the build in a public folder of its own; PHP's built-in server then serves it
+  all through Laravel's own router, so every page comes from `SpaController` under its real policy.
+  Its settings (`e2e/env.ts`) override `backend/.env`, and the prepare script refuses to run if
+  Laravel would use another database. Every main page, the admin's Upload, Duplicates and Users
+  among them, must show its data and pass axe at WCAG 2.2 AA and its AAA rules (shared-tooling's
+  `test/a11y`, `[...WCAG_22_AA, 'wcag2aaa']`) in both color schemes, every text pair must reach AAA contrast (`contrast.spec.ts`), no page may meet a page error or
+  a CSP refusal, every third party a page loads must be named on the privacy page, a new
+  account must keep a favorite across a reload, and an admin must be able to upload a picture,
+  settle a duplicate either way and change an account's role. The specs find elements
   by role and name, never by a Bulma class, so they hold when the component kit replaces Bulma.
+  They check a page with `axeFindings` (`e2e/fixtures.ts`), which waits for its transitions to
+  finish first, and an admin's spec takes its `test` from `e2e/admin.ts`, whose `pictures` and
+  `member` fixtures remove what they add, since other specs count the contract fixture's items.
   Backend feature tests run
   on a fresh in-memory SQLite database per test (`RefreshDatabase`), with Danbooru (`Http::fake`),
   ffmpeg (`Process::fake`) and the queue faked where they're touched. Every answer a test gets

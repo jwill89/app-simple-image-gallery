@@ -1,10 +1,11 @@
 /**
  * Readies the end-to-end run's server before it starts (playwright.config.ts), once the
  * SPA is built: a fresh data folder, the migrations, then the contract fixture the
- * backend's tests replay against (tests/Fixtures/contract.sql); and the build laid out
- * as the deploy lays it out, its index.html where the app reads it and every other file
- * in the server's public folder, beside a front controller that hands the rest to the
- * app's own public/index.php.
+ * backend's tests replay against (tests/Fixtures/contract.sql), with its duplicate-scan
+ * report and the thumbnails a scan compares, and an admin account; and the build laid
+ * out as the deploy lays it out, its index.html where the app reads it and every other
+ * file in the server's public folder, beside a front controller that hands the rest to
+ * the app's own public/index.php.
  *
  * It refuses to run if Laravel would use any database but that one, since the
  * migrations and the fixture would otherwise land in the database backend/.env names.
@@ -19,13 +20,16 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import {
+  ADMIN,
   BACKEND_DIR,
   DATA_DIR,
   DATABASE,
   DIST_DIR,
+  FIXTURE_THUMBNAILS,
   PUBLIC_DIR,
+  SCAN_REPORT,
   SPA_INDEX,
   backendEnv,
 } from '../env.ts'
@@ -74,6 +78,18 @@ execFileSync(
   ],
   { env, stdio: 'inherit' },
 )
+cpSync(FIXTURE_THUMBNAILS, join(DATA_DIR, 'media/thumbs'), { recursive: true })
+copyFileSync(SCAN_REPORT, join(DATA_DIR, 'dupes', basename(SCAN_REPORT)))
+
+// The admin, made as `gallery:user --admin` makes one; that command asks for the password
+// at a terminal, which this has none of.
+const admin = artisan(
+  'tinker',
+  `--execute=$admin = App\\Models\\User::query()->create(['username' => '${ADMIN.username}', 'password' => '${ADMIN.password}', 'is_admin' => true]); $admin->defaultList(); echo $admin->username;`,
+)
+if (admin.trim() !== ADMIN.username) {
+  throw new Error(`The admin account could not be made: ${admin.trim()}`)
+}
 
 // The build: index.html for the app to serve, the rest as files.
 mkdirSync(dirname(SPA_INDEX), { recursive: true })

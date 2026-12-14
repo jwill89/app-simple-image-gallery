@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- On the Duplicates page, each checkbox and "Not a Duplicate" button tells a screen reader which item or pair it is for.
+- On the Upload page, the heading over the chosen files no longer skips a level after the page's title.
+
 ## [8.1.0] - 2026-12-13
 
 ### Changed

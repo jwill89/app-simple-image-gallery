@@ -2,7 +2,7 @@
 
 Written 2026-12-01 against shared-components-vue v0.16.1, from the Gallery's code. The kit's own plan, and the order every app moves in, is shared-components-vue's `PLAN.md`; this file covers only what is the Gallery's. It closes the Layout departure in AGENTS.md, which ends "on the move onto the component kit".
 
-**Status:** not started. It waits for the release now uncommitted (53 entries) to ship: beside the American English sweep, it moves the API to 8.0.0, and the standards keep a kit move apart from any backend change (components.md).
+**Status:** steps 1 to 3 are done, and nothing on screen has moved yet: step 4, which installs the kit, is next, once the owner has reviewed step 3's tests. The owner confirmed the Gallery as the next app to move on 2026-12-14.
 
 ## Why the Gallery goes early
 
@@ -67,14 +67,15 @@ Danger is already one color for words and fills, with `--danger-fg` on it, as th
 
 ## Tests
 
-- **The admin screens get end-to-end tests first.** Upload, Duplicates and Users are reached by no spec. `e2e/server/prepare.ts` seeds an admin in the run's throwaway database, and a spec signs in as them and checks each screen with axe's AAA rules in both schemes, and one flow each: an upload, a duplicate resolved, a user's role changed.
+- **The admin screens got their end-to-end tests first** (step 3), since no spec reached Upload, Duplicates or Users. `e2e/server/prepare.ts` seeds an admin in the run's throwaway database, and `upload.spec.ts`, `duplicates.spec.ts` and `users.spec.ts` sign in as them, check each screen with axe's AAA rules in both schemes, its dialogs included, and run its flow: a picture uploaded, a duplicate deleted or marked as not one, an account's role changed and changed back.
+- **They must pass unchanged on the kit's screens**, so a screen that moves keeps the names they find: "Select media #3", "Not a Duplicate: media #3 and #4", "Open media #3 full size", "Delete Selected (1)", "Upload 1 …", "Make admin" and "Remove admin". The drop zone is found by the word "drop" in its button's name, which the kit's own words have too.
 - The `.file-item`, `.file-list`, `.help` and `button.is-primary` queries move to role and name as their screens move.
 
 ## Steps
 
-1. Ship the uncommitted release.
-2. Vue to 3.5.46 or later and Reka UI to 2.12.0, the kit's.
-3. The admin end-to-end specs, green on today's screens.
+1. Ship the uncommitted release. **Done:** v8.0.0 and v8.0.1 on 2026-11-16, then v8.1.0.
+2. Vue to 3.5.46 or later and Reka UI to 2.12.0, the kit's. **Done** in v8.1.0: Vue 3.5.47 and Reka UI 2.12.0 are installed.
+3. The admin end-to-end specs, green on today's screens. **Done** 2026-12-14.
 4. `layers.css` with Bulma in `base`; install the kit from its release file; `kit-theme.css` with its spec (every kit token set, each from a Gallery token); `e2e/contrast.spec.ts` runs the kit's `TOKEN_PAIRS` in both schemes; `--focus` points at `--link`; the kit's `style.css`; the toast, confirm and lightbox hosts. Nothing on screen changes yet but the ring's color.
 5. `layout.css`, empty to start; it grows as screens move.
 6. The shared pieces, everywhere at once: the dialogs, toasts, alerts and states, the spinner, the page header and its crumbs, the tooltip, the skip link.
