@@ -1,21 +1,24 @@
 <script setup lang="ts">
 import { ref, onMounted, computed, watch } from 'vue'
+import {
+  KitEmptyState,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getErrorStatus } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import { endpoints } from '../api/endpoints'
 import type { DuplicateReport, DuplicateMatch, BulkDeleteResult } from '../types'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import PageHeader from '../components/PageHeader.vue'
-import EmptyState from '../components/EmptyState.vue'
 import StatRow from '../components/StatRow.vue'
-import AppDialog from '../components/AppDialog.vue'
 import SignInGate from '../components/SignInGate.vue'
 
 const api = useApi()
 const store = useGalleryStore()
-const toastStore = useToastStore()
+const toast = useToast()
 
 // The page is an admin's (the report itself is public; scanning and deleting aren't).
 const auth = useAuthStore()
@@ -23,10 +26,9 @@ const authenticated = computed(() => auth.isAdmin)
 
 const report = ref<DuplicateReport | null>(null)
 const loading = ref(false)
-const loadFailed = ref(false)
+const loadError = ref<string | null>(null)
 const scanning = ref(false)
 const deleting = ref(false)
-const showDeleteConfirm = ref(false)
 const dismissing = ref<string | null>(null)
 const selectedMedia = ref<Set<number>>(new Set())
 
@@ -35,7 +37,7 @@ const selectionCount = computed(() => selectedMedia.value.size)
 
 async function loadReport() {
   loading.value = true
-  loadFailed.value = false
+  loadError.value = null
 
   try {
     report.value = (await api.get<DuplicateReport>(endpoints.duplicates.report)) ?? null
@@ -48,12 +50,7 @@ async function loadReport() {
     if (status === 404) {
       report.value = null
     } else {
-      toastStore.error(
-        getErrorMessage(e, 'Failed to load the duplicates report.'),
-        6000,
-        'Load Failed',
-      )
-      loadFailed.value = true
+      loadError.value = getErrorMessage(e)
       report.value = null
     }
   } finally {
@@ -66,40 +63,39 @@ async function runScan() {
 
   try {
     await api.post(endpoints.duplicates.scan, {})
-    toastStore.success('The duplicate scan is complete. Loading results...', 4000, 'Scan Complete')
+    toast.success('The duplicate scan is complete')
     selectedMedia.value.clear()
     await loadReport()
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'The duplicate scan failed.'), 6000, 'Scan Failed')
+    toast.error('The duplicate scan failed', getErrorMessage(e))
   } finally {
     scanning.value = false
   }
 }
 
 async function deleteSelected() {
-  if (!hasSelection.value) {
+  const ids = Array.from(selectedMedia.value)
+  const items = `${ids.length.toLocaleString()} media item${ids.length === 1 ? '' : 's'}`
+  const sure = await confirm({
+    title: `Delete ${items}?`,
+    message: `This removes the selected ${ids.length === 1 ? 'file and its tags' : 'files and their tags'} for good. It can't be undone.`,
+    confirmLabel: 'Delete',
+    danger: true,
+  })
+  if (!sure) {
     return
   }
-  showDeleteConfirm.value = false
   deleting.value = true
 
   try {
-    const ids = Array.from(selectedMedia.value)
     const result = await api.post<BulkDeleteResult>(endpoints.media.bulkDelete, { mediaIds: ids })
-    toastStore.success(
-      `${result?.totalDeleted ?? 0} media item(s) removed from the database.`,
-      4000,
-      'Media Deleted',
-    )
+    const deleted = result?.totalDeleted ?? 0
+    toast.success(`Deleted ${deleted.toLocaleString()} media item${deleted === 1 ? '' : 's'}`)
     selectedMedia.value.clear()
     await loadReport()
     await store.refreshTotals()
   } catch (e) {
-    toastStore.error(
-      getErrorMessage(e, 'Failed to delete the selected media.'),
-      6000,
-      'Delete Failed',
-    )
+    toast.error("Couldn't delete the selected media", getErrorMessage(e))
   } finally {
     deleting.value = false
   }
@@ -114,7 +110,7 @@ async function dismissPair(match: DuplicateMatch) {
       mediaId1: match.media1.mediaId,
       mediaId2: match.media2.mediaId,
     })
-    toastStore.success('This pair will no longer appear in future reports.', 4000, 'Pair Dismissed')
+    toast.success('Marked as not a duplicate', "The pair won't appear in future reports.")
 
     // Remove from the local report immediately
     if (report.value) {
@@ -125,7 +121,7 @@ async function dismissPair(match: DuplicateMatch) {
       report.value.duplicatesFound = report.value.matches.length
     }
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Could not dismiss this pair.'), 6000, 'Dismiss Failed')
+    toast.error("Couldn't dismiss this pair", getErrorMessage(e))
   } finally {
     dismissing.value = null
   }
@@ -203,7 +199,14 @@ watch(authenticated, (isAdmin) => {
   <section class="section">
     <div class="container">
       <SignInGate admin>
-        <PageHeader title="Duplicates" :meta="report ? `${report.duplicatesFound} pairs` : ''">
+        <KitPageHeader
+          title="Duplicates"
+          :description="
+            report
+              ? `${report.duplicatesFound.toLocaleString()} pair${report.duplicatesFound === 1 ? '' : 's'}`
+              : undefined
+          "
+        >
           <template #actions>
             <button
               type="button"
@@ -221,34 +224,31 @@ watch(authenticated, (isAdmin) => {
               class="button is-danger"
               :class="{ 'is-loading': deleting }"
               :disabled="deleting"
-              @click="showDeleteConfirm = true"
+              @click="deleteSelected"
             >
               <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
               <span>Delete Selected ({{ selectionCount }})</span>
             </button>
           </template>
-        </PageHeader>
+        </KitPageHeader>
 
         <!-- Loading -->
-        <LoadingSpinner v-if="loading" message="Loading duplicates report..." />
+        <KitLoadingState v-if="loading" class="page-loading" label="Loading the report…" />
 
-        <EmptyState
-          v-else-if="loadFailed"
-          icon="fa-solid fa-triangle-exclamation"
-          title="Could not load the duplicates report."
-        >
-          <button type="button" class="button" @click="loadReport">
-            <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-            <span>Retry</span>
-          </button>
-        </EmptyState>
-
-        <EmptyState
-          v-else-if="!report"
-          icon="fa-solid fa-magnifying-glass"
-          title="No duplicate report yet."
-          hint="Run a scan to generate one."
+        <KitErrorState
+          v-else-if="loadError !== null"
+          title="Couldn't load the duplicates report"
+          :message="loadError"
+          @retry="loadReport"
         />
+
+        <KitEmptyState
+          v-else-if="!report"
+          title="No duplicate report yet."
+          message="Run a scan to generate one."
+        >
+          <template #icon><font-awesome-icon icon="fa-solid fa-magnifying-glass" /></template>
+        </KitEmptyState>
 
         <!-- Report Content -->
         <template v-else>
@@ -278,12 +278,13 @@ watch(authenticated, (isAdmin) => {
             </button>
           </div>
 
-          <EmptyState
+          <KitEmptyState
             v-if="report.matches.length === 0"
-            icon="fa-solid fa-circle-check"
             title="No duplicate pairs in the latest report."
-            :hint="`Scanned ${report.imagesCompared?.toLocaleString() || '—'} images.`"
-          />
+            :message="`Scanned ${report.imagesCompared?.toLocaleString() || '—'} images.`"
+          >
+            <template #icon><font-awesome-icon icon="fa-solid fa-circle-check" /></template>
+          </KitEmptyState>
 
           <!-- Duplicate Pairs -->
           <div v-for="(match, index) in report.matches" :key="index" class="box mb-5">
@@ -432,46 +433,6 @@ watch(authenticated, (isAdmin) => {
           </div>
         </template>
       </SignInGate>
-
-      <!-- Bulk deletion is the most destructive action in the app, so it asks in
-           a destructive dialog, not a native confirm(), which can't be styled,
-           can't be focus-trapped and can't be tested. -->
-      <AppDialog
-        :open="showDeleteConfirm"
-        :title="`Delete ${selectionCount} media item${selectionCount === 1 ? '' : 's'}?`"
-        destructive
-        @update:open="showDeleteConfirm = $event"
-      >
-        <p>
-          This removes {{ selectionCount }} selected item{{ selectionCount === 1 ? '' : 's' }} from
-          the database.
-        </p>
-        <p class="has-text-danger mt-2">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-triangle-exclamation" /></span>
-          This action cannot be undone.
-        </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-danger"
-            :class="{ 'is-loading': deleting }"
-            :disabled="deleting"
-            @click="deleteSelected"
-          >
-            <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
-            <span>Delete {{ selectionCount }}</span>
-          </button>
-          <button
-            type="button"
-            class="button is-ghost"
-            :disabled="deleting"
-            @click="showDeleteConfirm = false"
-          >
-            Cancel
-          </button>
-        </template>
-      </AppDialog>
     </div>
   </section>
 </template>

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { KitEmptyState } from '@jwill89/shared-components-vue'
 import { getErrorMessage, getFieldError } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
 import TurnstileWidget from '../components/TurnstileWidget.vue'
-import EmptyState from '../components/EmptyState.vue'
 
 const USERNAME_PATTERN = /^[A-Za-z0-9._-]{3,32}$/
 const MIN_PASSWORD = 8
@@ -98,16 +98,18 @@ async function register() {
     <div class="container">
       <div class="columns is-centered">
         <div class="column is-5-tablet is-4-desktop">
-          <EmptyState
+          <KitEmptyState
             v-if="loaded && !signupOpen"
-            icon="fa-solid fa-user-lock"
             title="New accounts aren't being accepted."
-            hint="If you already have one, sign in."
+            message="If you already have one, sign in."
           >
-            <router-link :to="{ name: 'login', query: route.query }" class="button">
-              Sign in
-            </router-link>
-          </EmptyState>
+            <template #icon><font-awesome-icon icon="fa-solid fa-user-lock" /></template>
+            <template #actions>
+              <router-link :to="{ name: 'login', query: route.query }" class="button">
+                Sign in
+              </router-link>
+            </template>
+          </KitEmptyState>
           <form v-else class="box" @submit.prevent="register">
             <h1 class="title is-4 has-text-centered">Create an account</h1>
             <p class="account-why">

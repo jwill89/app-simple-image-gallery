@@ -2,7 +2,7 @@
  * The Font Awesome register: every icon the gallery shows is imported here and added to
  * the library, and only these ship in the build. Templates render them with
  * <font-awesome-icon icon="fa-solid fa-<name>" />, and an icon string held in code (a
- * breadcrumb's, a toast's) goes to its `:icon` prop the same way. An icon that isn't
+ * stat's, a menu item's) goes to its `:icon` prop the same way. An icon that isn't
  * registered renders nothing, and src/__tests__/icons.spec.ts fails on it.
  *
  * The icons come from Font Awesome kit @awesome.me/kit-4f2bd9b614 (classic solid,
@@ -27,7 +27,6 @@ import {
   faChevronLeft,
   faChevronRight,
   faCircleCheck,
-  faCircleExclamation,
   faCircleInfo,
   faCircleXmark,
   faClone,
@@ -38,7 +37,6 @@ import {
   faEyeSlash,
   faFileImport,
   faFilm,
-  faFilter,
   faFolderPlus,
   faHeart,
   faHome,
@@ -58,7 +56,6 @@ import {
   faRightFromBracket,
   faRightLeft,
   faRightToBracket,
-  faRotateRight,
   faShuffle,
   faSort,
   faSortDown,
@@ -68,7 +65,6 @@ import {
   faTag,
   faTags,
   faTrash,
-  faTriangleExclamation,
   faUpRightFromSquare,
   faUpload,
   faUser,
@@ -100,7 +96,6 @@ library.add(
   faChevronLeft,
   faChevronRight,
   faCircleCheck,
-  faCircleExclamation,
   faCircleInfo,
   faCircleXmark,
   faClone,
@@ -111,7 +106,6 @@ library.add(
   faEyeSlash,
   faFileImport,
   faFilm,
-  faFilter,
   faFolderPlus,
   faHeart,
   faHome,
@@ -131,7 +125,6 @@ library.add(
   faRightFromBracket,
   faRightLeft,
   faRightToBracket,
-  faRotateRight,
   faShuffle,
   faSort,
   faSortDown,
@@ -141,7 +134,6 @@ library.add(
   faTag,
   faTags,
   faTrash,
-  faTriangleExclamation,
   faUpRightFromSquare,
   faUpload,
   faUser,

@@ -6,3 +6,37 @@
    on tokens.css's scales. It is in no layer, so a helper on a kit
    component wins over the kit's own style.
    ═══════════════════════════════════════════════════════════ */
+
+/* A page waiting for its data. The spinner comes in late, so a quick load shows none. */
+.page-loading {
+  align-content: center;
+  min-height: 50vh;
+  animation: page-loading-in 0.3s ease-in-out both;
+}
+
+@keyframes page-loading-in {
+  0%,
+  80% {
+    opacity: 0;
+  }
+
+  100% {
+    opacity: 1;
+  }
+}
+
+/* The delay stays, and the fade at its end becomes a cut. */
+@media (prefers-reduced-motion: reduce) {
+  .page-loading {
+    animation-timing-function: step-end;
+  }
+}
+
+/* Infinite scroll's spinner, above or below the cards while a batch loads. */
+.loading-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-4);
+  color: var(--text-2);
+  font-size: var(--t-xl);
+}

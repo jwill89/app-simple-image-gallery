@@ -48,8 +48,8 @@ const member: User = {
 }
 
 const stubs = {
-  PageHeader: true,
-  AppDialog: true,
+  KitPageHeader: true,
+  KitDialog: true,
   AccountPasskeys: true,
   TagMultiSelect: true,
   SignInGate: { template: '<div><slot /></div>' },

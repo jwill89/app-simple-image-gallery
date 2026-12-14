@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { KitDialog, KitTooltip, useToast } from '@jwill89/shared-components-vue'
 import { useGalleryStore } from '../stores/gallery'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { useFavoritesStore } from '../stores/favorites'
-import { useToastStore } from '../stores/toast'
 import { useAuthStore } from '../stores/auth'
 import { useAccountStore } from '../stores/account'
 import { endpoints } from '../api/endpoints'
@@ -14,8 +14,6 @@ import { ToolbarRoot, ToolbarButton, Toggle } from 'reka-ui'
 import TagSearchInput from './TagSearchInput.vue'
 import AppMenu from './AppMenu.vue'
 import AppMenuItem from './AppMenuItem.vue'
-import AppTooltip from './AppTooltip.vue'
-import AppDialog from './AppDialog.vue'
 import ThemeMenu from './ThemeMenu.vue'
 
 const router = useRouter()
@@ -23,7 +21,7 @@ const route = useRoute()
 const store = useGalleryStore()
 const api = useApi()
 const favorites = useFavoritesStore()
-const toastStore = useToastStore()
+const toast = useToast()
 const auth = useAuthStore()
 const account = useAccountStore()
 
@@ -142,7 +140,7 @@ async function navigateRandom() {
   burgerActive.value = false
   try {
     if (store.totalMedia === 0) {
-      toastStore.info('The gallery is empty. Upload some media first.', 4000, 'No Media')
+      toast.info('The gallery is empty', 'Upload some media first.')
       return
     }
     const item = await api.get<Media>(endpoints.media.random)
@@ -153,8 +151,8 @@ async function navigateRandom() {
     // Clear gallery context so arrow keys are disabled for random access
     store.lastViewedItemIds = []
     void router.push({ name: 'media-random', params: { id: item.mediaId } })
-  } catch {
-    toastStore.error('Could not load a random media item. Please try again.', 6000, 'Random Failed')
+  } catch (e) {
+    toast.error("Couldn't load a random item", getErrorMessage(e))
   }
 }
 
@@ -175,9 +173,9 @@ async function signOut() {
   burgerActive.value = false
   try {
     await auth.signOut()
-    toastStore.info('You are signed out.', 3000, 'Signed out')
+    toast.success('Signed out')
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Could not sign out. Try again.'), 6000, 'Sign out')
+    toast.error("Couldn't sign out", getErrorMessage(e))
   }
 }
 
@@ -194,6 +192,7 @@ const showSearches = computed(
 const saveOpen = ref(false)
 const saveName = ref('')
 const saveError = ref('')
+const saving = ref(false)
 
 function runSearch(search: SavedSearch) {
   void router.push({
@@ -209,12 +208,20 @@ function openSaveSearch() {
 }
 
 async function saveSearch() {
+  const name = saveName.value.trim()
+  if (name === '') {
+    saveError.value = 'Give the search a name.'
+    return
+  }
+  saving.value = true
   try {
-    await account.saveSearch(saveName.value.trim(), currentQuery.value)
+    await account.saveSearch(name, currentQuery.value)
     saveOpen.value = false
-    toastStore.success(`Saved the search "${saveName.value.trim()}".`, 4000, 'Saved searches')
+    toast.success(`Saved the search "${name}"`)
   } catch (e) {
     saveError.value = getFieldError(e, 'name') || getErrorMessage(e, 'Could not save the search.')
+  } finally {
+    saving.value = false
   }
 }
 
@@ -373,7 +380,7 @@ router.afterEach((to) => {
             <TagSearchInput v-model="selectedTags" @search="searchWithTags" @reset="resetSearch" />
           </div>
           <div class="control">
-            <AppTooltip label="Show only untagged media">
+            <KitTooltip text="Show only untagged media" side="bottom">
               <ToolbarButton
                 class="button"
                 :class="{ 'is-warning': isUntaggedActive }"
@@ -383,13 +390,16 @@ router.afterEach((to) => {
               >
                 <span class="icon"><font-awesome-icon icon="fa-solid fa-ban" /></span>
               </ToolbarButton>
-            </AppTooltip>
+            </KitTooltip>
           </div>
         </div>
       </div>
 
       <div v-if="showBlurToggle" class="navbar-item">
-        <AppTooltip :label="store.blurThumbnails ? 'Unblur thumbnails' : 'Blur thumbnails'">
+        <KitTooltip
+          :text="store.blurThumbnails ? 'Unblur thumbnails' : 'Blur thumbnails'"
+          side="bottom"
+        >
           <!-- Toggle, not Switch: this is a toolbar button that stays
                  pressed (`aria-pressed`), not a settings-form control. It stays
                  in the bar at every width — it's the one control you reach for
@@ -402,7 +412,7 @@ router.afterEach((to) => {
             </span>
             <span class="nav-toggle-label">Blur</span>
           </Toggle>
-        </AppTooltip>
+        </KitTooltip>
       </div>
 
       <div v-if="showViewMode" class="navbar-item nav-viewmode">
@@ -471,31 +481,21 @@ router.afterEach((to) => {
       </div>
     </ToolbarRoot>
 
-    <AppDialog v-model:open="saveOpen" title="Save this search" width="24rem">
+    <KitDialog
+      v-model:open="saveOpen"
+      title="Save this search"
+      width="narrow"
+      submit-label="Save"
+      :busy="saving"
+      @submit="saveSearch"
+    >
       <div class="field">
         <label class="label" for="save-search-name">Name</label>
-        <input
-          id="save-search-name"
-          v-model="saveName"
-          class="input"
-          maxlength="60"
-          @keyup.enter="saveSearch"
-        />
+        <input id="save-search-name" v-model="saveName" class="input" maxlength="60" />
         <p class="help">Searches for: {{ currentQuery }}</p>
         <p v-if="saveError" class="help is-danger" role="alert">{{ saveError }}</p>
       </div>
-      <template #footer>
-        <button type="button" class="button" @click="saveOpen = false">Cancel</button>
-        <button
-          type="button"
-          class="button is-primary"
-          :disabled="saveName.trim() === ''"
-          @click="saveSearch"
-        >
-          Save
-        </button>
-      </template>
-    </AppDialog>
+    </KitDialog>
   </nav>
 </template>
 
@@ -531,7 +531,7 @@ router.afterEach((to) => {
   gap: var(--sp-2);
 }
 
-/* Keyed off `aria-pressed`, not `data-state`: AppTooltip wraps this with
+/* Keyed off `aria-pressed`, not `data-state`: KitTooltip wraps this with
    `as-child`, so TooltipTrigger merges its own `data-state` (open/closed) onto
    the same element and clobbers Toggle's on/off. `aria-pressed` is untouched
    and is the accessible source of truth anyway. */

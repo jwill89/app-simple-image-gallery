@@ -9,9 +9,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The ring around whatever has keyboard focus is darker on light pages and lighter on dark ones, so it stands out more.
+- Notifications show at the top right, under the navigation bar, and say what happened first, then why.
+- A page that couldn't load says why, with a "Try again" button, in place of a notification and a message that gave no reason.
+- Dialogs send on Enter from any field, put Cancel before the button that acts, and say what is missing when that button is pressed too early, where it used to be grayed out.
+- Deleting or removing something asks in one kind of dialog everywhere, naming what goes.
+- A page's breadcrumbs show only where it sits under another page, and each is a link: Tags over its categories, import rules and implications, Media over a search.
+- Removing several tags from a media item shows one notification, whose Undo puts them all back.
+- The Upload page's summary keeps the reason Danbooru tags couldn't be fetched, which only the notification gave.
 
 ### Fixed
 
+- Removing a tag the server refused to remove no longer says it was removed, with an Undo.
+- Undo after removing a tag can't tag the wrong item: its notification goes when you leave the item, where it used to stay and tag the next one.
+- Favorites that couldn't load say so, where the page read "No favorites yet."
 - On the Duplicates page, each checkbox and "Not a Duplicate" button tells a screen reader which item or pair it is for.
 - On the Upload page, the heading over the chosen files no longer skips a level after the page's title.
 

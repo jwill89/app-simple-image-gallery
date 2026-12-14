@@ -11,6 +11,13 @@ import {
   useTemplateRef,
 } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  KitEmptyState,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+  KitSpinner,
+} from '@jwill89/shared-components-vue'
 import { useGalleryData } from '../composables/useGalleryData'
 import { useGalleryStore } from '../stores/gallery'
 import { useApi } from '../composables/useApi'
@@ -18,9 +25,6 @@ import { endpoints } from '../api/endpoints'
 import type { MediaItem, MediaPage } from '../types'
 import GalleryCard from '../components/GalleryCard.vue'
 import PaginationBar from '../components/PaginationBar.vue'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import PageHeader from '../components/PageHeader.vue'
-import EmptyState from '../components/EmptyState.vue'
 import { prefetchThumbnails } from '../composables/usePrefetch'
 
 const props = defineProps<{
@@ -42,7 +46,7 @@ const {
   totalPages,
   nextCursor,
   loading,
-  loadFailed,
+  loadError,
   fetchPage,
 } = useGalleryData()
 
@@ -94,15 +98,26 @@ const headerTitle = computed(() => {
   return props.tags === 'untagged' ? 'Untagged' : props.tags.split(',').join(', ')
 })
 
+/** The page a search was made from. */
+const crumbs = computed(() =>
+  props.tags
+    ? [{ label: 'Media', to: { name: 'media', params: { page: 1, perPage: props.perPage } } }]
+    : [],
+)
+
 /** Position readout. In infinite mode the pager is gone, so this is the only
  *  place the current position is reported. */
 const headerMeta = computed(() => {
+  // Nothing has loaded yet, or the load failed: there are no counts to give.
+  if (totalPages.value === 0) {
+    return undefined
+  }
   const total = store.totalMedia.toLocaleString()
   if (isInfiniteScroll.value) {
     return `${displayItems.value.length.toLocaleString()} loaded`
   }
   return props.tags
-    ? `page ${props.page} of ${totalPages.value}`
+    ? `Page ${props.page} of ${totalPages.value}`
     : `${total} items · page ${props.page} of ${totalPages.value}`
 })
 
@@ -594,35 +609,32 @@ function onCardClick(id: number) {
 <template>
   <section class="section">
     <div class="gallery-container">
-      <PageHeader :title="headerTitle" :meta="headerMeta" />
+      <KitPageHeader :title="headerTitle" :description="headerMeta" :crumbs="crumbs" />
 
-      <LoadingSpinner v-if="loading" />
+      <KitLoadingState v-if="loading" class="page-loading" />
 
-      <EmptyState
-        v-else-if="loadFailed || displayItems.length === 0"
-        :icon="loadFailed ? 'fa-solid fa-circle-exclamation' : 'fa-solid fa-images'"
-        :title="loadFailed ? 'Could not load the gallery.' : 'No items found.'"
-        :hint="tags && !loadFailed ? 'Try removing a tag from the search.' : ''"
+      <KitErrorState
+        v-else-if="loadError !== null"
+        title="Couldn't load the gallery"
+        :message="loadError"
+        @retry="loadPage"
+      />
+
+      <KitEmptyState
+        v-else-if="displayItems.length === 0"
+        title="No items found."
+        :message="tags ? 'Try removing a tag from the search.' : undefined"
       >
-        <button v-if="loadFailed" type="button" class="button" @click="loadPage">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-          <span>Retry</span>
-        </button>
-      </EmptyState>
+        <template #icon><font-awesome-icon icon="fa-solid fa-images" /></template>
+      </KitEmptyState>
 
       <div v-else>
         <!-- One pagination bar, at the bottom. A copy at the top, with its two
              rules, would cost ~170px and push the thumbnails below the fold —
              nobody paginates before they've looked at the page. -->
         <div class="gallery-body">
-          <div
-            v-if="isInfiniteScroll && batchStartPage > 1"
-            ref="topSentinel"
-            class="has-text-centered py-5"
-          >
-            <span class="icon is-large has-text-grey"
-              ><font-awesome-icon icon="fa-solid fa-spinner" spin size="2x"
-            /></span>
+          <div v-if="isInfiniteScroll && batchStartPage > 1" ref="topSentinel" class="loading-more">
+            <KitSpinner />
           </div>
           <div ref="gridEl" class="media-grid">
             <GalleryCard
@@ -634,14 +646,8 @@ function onCardClick(id: number) {
           </div>
         </div>
 
-        <div
-          v-if="isInfiniteScroll && !allLoaded"
-          ref="scrollSentinel"
-          class="has-text-centered py-5"
-        >
-          <span class="icon is-large has-text-grey"
-            ><font-awesome-icon icon="fa-solid fa-spinner" spin size="2x"
-          /></span>
+        <div v-if="isInfiniteScroll && !allLoaded" ref="scrollSentinel" class="loading-more">
+          <KitSpinner />
         </div>
 
         <p v-if="isInfiniteScroll && allLoaded" class="has-text-centered has-text-grey py-4">
@@ -649,8 +655,8 @@ function onCardClick(id: number) {
         </p>
 
         <!-- Infinite scroll drops the pager and scrolls the page header away, so
-             without this you lose both the breadcrumb and any sense of position.
-             Pinned to the viewport, it carries the trail, where you are in the
+             without this you lose both the page's name and any sense of position.
+             Pinned to the viewport, it carries the name, where you are in the
              collection, and a way back. -->
         <div v-if="isInfiniteScroll" class="scroll-status" role="status" aria-live="off">
           <span class="scroll-status-trail">

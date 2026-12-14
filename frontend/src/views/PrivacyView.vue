@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import PageHeader from '../components/PageHeader.vue'
+import { KitPageHeader } from '@jwill89/shared-components-vue'
 
 /**
  * What the gallery keeps in the reader's browser, and the one thing it loads from
@@ -11,7 +11,7 @@ import PageHeader from '../components/PageHeader.vue'
 <template>
   <section class="section">
     <div class="container">
-      <PageHeader title="Privacy" :breadcrumb="false" />
+      <KitPageHeader title="Privacy" />
       <div class="content">
         <h2>What the gallery keeps</h2>
         <ul>

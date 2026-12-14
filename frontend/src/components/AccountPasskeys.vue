@@ -1,5 +1,13 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import {
+  KitAlert,
+  KitDialog,
+  KitEmptyState,
+  KitErrorState,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import {
   passkeysSupported,
@@ -9,11 +17,7 @@ import {
 } from '../composables/usePasskeys'
 import { endpoints } from '../api/endpoints'
 import { useAuthStore } from '../stores/auth'
-import { useToastStore } from '../stores/toast'
 import type { Passkey } from '../types'
-import AppAlert from './AppAlert.vue'
-import AppDialog from './AppDialog.vue'
-import EmptyState from './EmptyState.vue'
 
 /**
  * The Account page's passkeys: the ones the account signs in with, a way to
@@ -22,22 +26,25 @@ import EmptyState from './EmptyState.vue'
 const api = useApi()
 const passkeys = usePasskeys()
 const auth = useAuthStore()
-const toast = useToastStore()
+const toast = useToast()
 const supported = passkeysSupported()
 
 const list = ref<Passkey[]>([])
 const loading = ref(true)
-const loadError = ref('')
+const loadError = ref<string | null>(null)
 
-onMounted(async () => {
+async function load() {
+  loading.value = true
+  loadError.value = null
   try {
     list.value = (await api.get<Passkey[]>(endpoints.account.passkeys)) ?? []
   } catch (e) {
-    loadError.value = getErrorMessage(e, 'Could not load your passkeys.')
+    loadError.value = getErrorMessage(e)
   } finally {
     loading.value = false
   }
-})
+}
+onMounted(load)
 
 function when(iso: string | null): string {
   return iso === null ? 'never' : new Date(iso).toLocaleDateString()
@@ -50,8 +57,17 @@ const addName = ref('')
 const addError = ref('')
 const adding = ref(false)
 
+function openAdd() {
+  addPassword.value = addName.value = addError.value = ''
+  addOpen.value = true
+}
+
 async function add() {
-  if (addPassword.value === '' || adding.value) {
+  if (adding.value) {
+    return
+  }
+  if (addPassword.value === '') {
+    addError.value = 'Enter your password.'
     return
   }
   adding.value = true
@@ -62,11 +78,9 @@ async function add() {
       list.value.push(passkey)
     }
     addOpen.value = false
-    addPassword.value = addName.value = ''
     toast.success(
-      `Added the passkey "${passkey?.name ?? 'Passkey'}". You can sign in with it now.`,
-      5000,
-      'Passkeys',
+      `Added the passkey "${passkey?.name ?? 'Passkey'}"`,
+      'You can sign in with it now.',
     )
   } catch (e) {
     if (!passkeyCanceled(e)) {
@@ -98,30 +112,33 @@ async function finishRename() {
     const renamed = await api.patch<Passkey>(endpoints.account.passkey(id), { name })
     list.value = list.value.map((p) => (p.id === id && renamed ? renamed : p))
   } catch (e) {
-    toast.error(getErrorMessage(e, 'Could not rename the passkey.'), 6000, 'Passkeys')
+    toast.error("Couldn't rename the passkey", getErrorMessage(e))
   }
 }
 
 // ── Remove ───────────────────────────────────────────────────────────
-const removing = ref<Passkey | null>(null)
-const removeBusy = ref(false)
+/** The passkey whose removal is under way. */
+const removing = ref<number | null>(null)
 
-async function remove() {
-  const passkey = removing.value
-  if (passkey === null) {
+async function remove(passkey: Passkey) {
+  const sure = await confirm({
+    title: 'Remove this passkey?',
+    message: `"${passkey.name}" won't sign you in any more. Your phone or password manager keeps listing it until you delete it there too.`,
+    confirmLabel: 'Remove passkey',
+    danger: true,
+  })
+  if (!sure) {
     return
   }
-  removeBusy.value = true
+  removing.value = passkey.id
   try {
     await api.del(endpoints.account.passkey(passkey.id))
     list.value = list.value.filter((p) => p.id !== passkey.id)
-    removing.value = null
-    toast.success(`Removed the passkey "${passkey.name}".`, 4000, 'Passkeys')
+    toast.success(`Removed the passkey "${passkey.name}"`)
   } catch (e) {
-    removing.value = null
-    toast.error(getErrorMessage(e, 'Could not remove the passkey.'), 6000, 'Passkeys')
+    toast.error("Couldn't remove the passkey", getErrorMessage(e))
   } finally {
-    removeBusy.value = false
+    removing.value = null
   }
 }
 </script>
@@ -134,17 +151,21 @@ async function remove() {
       works only on this site, and your password still works too.
     </p>
 
-    <AppAlert v-if="!supported" severity="info" class="mb-3">
-      This browser can't use passkeys.
-    </AppAlert>
-    <AppAlert v-else-if="loadError" severity="danger" class="mb-3">{{ loadError }}</AppAlert>
+    <KitAlert v-if="!supported" class="mb-3">This browser can't use passkeys.</KitAlert>
+    <KitErrorState
+      v-else-if="loadError !== null"
+      title="Couldn't load your passkeys"
+      :message="loadError"
+      @retry="load"
+    />
     <template v-else-if="!loading">
-      <EmptyState
+      <KitEmptyState
         v-if="list.length === 0"
-        icon="fa-solid fa-key"
         title="No passkeys yet."
-        hint="Add one to sign in without typing your password."
-      />
+        message="Add one to sign in without typing your password."
+      >
+        <template #icon><font-awesome-icon icon="fa-solid fa-key" /></template>
+      </KitEmptyState>
       <ul v-else class="passkeys">
         <li v-for="passkey in list" :key="passkey.id">
           <template v-if="renaming === passkey.id">
@@ -170,7 +191,9 @@ async function remove() {
             <button
               type="button"
               class="button is-small is-text has-text-danger"
-              @click="removing = passkey"
+              :class="{ 'is-loading': removing === passkey.id }"
+              :disabled="removing === passkey.id"
+              @click="remove(passkey)"
             >
               Remove
             </button>
@@ -183,84 +206,53 @@ async function remove() {
       v-if="supported"
       type="button"
       class="button mt-3"
-      :disabled="loading || loadError !== ''"
-      @click="addOpen = true"
+      :disabled="loading || loadError !== null"
+      @click="openAdd"
     >
       <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
       <span>Add a passkey</span>
     </button>
 
-    <AppDialog v-model:open="addOpen" title="Add a passkey">
-      <form id="add-passkey" @submit.prevent="add">
-        <input
-          :value="auth.user?.username"
-          type="text"
-          autocomplete="username"
-          class="is-hidden"
-          aria-hidden="true"
-          tabindex="-1"
-          readonly
-        />
-        <div class="field">
-          <label class="label" for="passkey-password">Your password</label>
-          <input
-            id="passkey-password"
-            v-model="addPassword"
-            class="input"
-            type="password"
-            autocomplete="current-password"
-          />
-          <p class="help">So that only you can add a way into your account.</p>
-        </div>
-        <div class="field">
-          <label class="label" for="passkey-name">Name (optional)</label>
-          <input
-            id="passkey-name"
-            v-model="addName"
-            class="input"
-            type="text"
-            maxlength="64"
-            placeholder="Named after where it's kept, if left empty"
-          />
-        </div>
-        <AppAlert v-if="addError" severity="danger">{{ addError }}</AppAlert>
-      </form>
-      <template #footer>
-        <button type="button" class="button" @click="addOpen = false">Cancel</button>
-        <button
-          type="submit"
-          form="add-passkey"
-          class="button is-primary"
-          :class="{ 'is-loading': adding }"
-          :disabled="addPassword === ''"
-        >
-          Continue
-        </button>
-      </template>
-    </AppDialog>
-
-    <AppDialog
-      :open="removing !== null"
-      title="Remove this passkey?"
-      destructive
-      @update:open="(open: boolean) => !open && (removing = null)"
+    <KitDialog
+      v-model:open="addOpen"
+      title="Add a passkey"
+      submit-label="Continue"
+      :busy="adding"
+      @submit="add"
     >
-      <p>
-        "{{ removing?.name }}" won't sign you in any more. Your phone or password manager keeps
-        listing it until you delete it there too.
-      </p>
-      <template #footer>
-        <button type="button" class="button" @click="removing = null">Cancel</button>
-        <button
-          type="button"
-          class="button is-danger"
-          :class="{ 'is-loading': removeBusy }"
-          @click="remove"
-        >
-          Remove passkey
-        </button>
-      </template>
-    </AppDialog>
+      <input
+        :value="auth.user?.username"
+        type="text"
+        autocomplete="username"
+        class="is-hidden"
+        aria-hidden="true"
+        tabindex="-1"
+        readonly
+      />
+      <div class="field">
+        <label class="label" for="passkey-password">Your password</label>
+        <input
+          id="passkey-password"
+          v-model="addPassword"
+          class="input"
+          type="password"
+          autocomplete="current-password"
+        />
+        <p class="help">So that only you can add a way into your account.</p>
+      </div>
+      <div class="field">
+        <label class="label" for="passkey-name">Name (optional)</label>
+        <input
+          id="passkey-name"
+          v-model="addName"
+          class="input"
+          type="text"
+          maxlength="64"
+          placeholder="Named after where it's kept, if left empty"
+        />
+      </div>
+      <KitAlert v-if="addError" tone="error" live>{{ addError }}</KitAlert>
+    </KitDialog>
   </div>
 </template>
 

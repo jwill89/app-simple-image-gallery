@@ -1,7 +1,16 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
+import {
+  KitDialog,
+  KitEmptyState,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+  KitTooltip,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getErrorCode, getErrorStatus } from '../composables/useApi'
-import { useToastStore } from '../stores/toast'
 import { useTagSearch } from '../composables/useTagSearch'
 import { endpoints } from '../api/endpoints'
 import type { Tag, TagImplication } from '../types'
@@ -10,11 +19,6 @@ import {
   getCategoryClassById,
   getCategoryNameById,
 } from '../constants/categories'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import EmptyState from '../components/EmptyState.vue'
-import AppDialog from '../components/AppDialog.vue'
-import AppTooltip from '../components/AppTooltip.vue'
-import PageHeader from '../components/PageHeader.vue'
 import { useAuthStore } from '../stores/auth'
 
 const props = defineProps<{
@@ -22,13 +26,13 @@ const props = defineProps<{
 }>()
 
 const api = useApi()
-const toastStore = useToastStore()
+const toast = useToast()
 
 const auth = useAuthStore()
 // Editing is an admin's.
 const authenticated = computed(() => auth.isAdmin)
 const loading = ref(false)
-const loadFailed = ref(false)
+const loadError = ref<string | null>(null)
 
 // Tag info
 const tagInfo = ref<Tag | null>(null)
@@ -51,14 +55,15 @@ const impliedTagId = ref<number | null>(null)
 const implHelp = ref('')
 const implHelpClass = ref('')
 const implLoading = ref(false)
-const removeTarget = ref<{ tagId: number; impliedTagId: number; label: string } | null>(null)
+/** The implication whose removal is under way. */
+const removing = ref<TagImplication | null>(null)
 
 // The server's best matches for what's typed, leaving out this tag itself.
 const impliedOptions = useTagSearch(impliedSearch, () => [props.tagId])
 
 async function loadData() {
   loading.value = true
-  loadFailed.value = false
+  loadError.value = null
   try {
     const [found, implications] = await Promise.all([
       api.get<Tag[]>(endpoints.tags.list({ ids: [props.tagId] })),
@@ -68,8 +73,7 @@ async function loadData() {
     allImplications.value = implications ?? []
     tagInfo.value = found?.[0] ?? null
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Failed to load tag data'))
-    loadFailed.value = true
+    loadError.value = getErrorMessage(e)
   } finally {
     loading.value = false
   }
@@ -81,10 +85,6 @@ function openModal() {
   implHelp.value = ''
   implHelpClass.value = ''
   showModal.value = true
-}
-
-function closeModal() {
-  showModal.value = false
 }
 
 function selectImplied(tag: Tag) {
@@ -114,8 +114,8 @@ async function submitImplication() {
       impliedTagId: impliedTagId.value,
     })
     allImplications.value = (await api.get<TagImplication[]>(endpoints.tagImplications.list)) ?? []
-    closeModal()
-    toastStore.success('Implication added.')
+    showModal.value = false
+    toast.success('Added the implication')
   } catch (e) {
     if (getErrorCode(e) === 'CycleDetected' || getErrorStatus(e) === 422) {
       implHelp.value = getErrorMessage(e, 'Cannot add this implication — it would create a cycle.')
@@ -129,25 +129,25 @@ async function submitImplication() {
   }
 }
 
-/** Removing an implication is destructive and silent, so it gets a real confirm. */
-function askRemoveImplication(tagId: number, impliedTagId: number, label: string) {
-  removeTarget.value = { tagId, impliedTagId, label }
-}
-
-async function removeImplication() {
-  const target = removeTarget.value
-  if (!target) {
+async function removeImplication(impl: TagImplication) {
+  const sure = await confirm({
+    title: 'Remove this implication?',
+    message: `"${impl.tagName}" will no longer add "${impl.impliedTagName}". Existing media keep the tags they already have.`,
+    confirmLabel: 'Remove',
+    danger: true,
+  })
+  if (!sure) {
     return
   }
-  const { tagId, impliedTagId } = target
-  removeTarget.value = null
-
+  removing.value = impl
   try {
-    await api.del(endpoints.tagImplications.byPair(tagId, impliedTagId))
+    await api.del(endpoints.tagImplications.byPair(impl.tagId, impl.impliedTagId))
     allImplications.value = (await api.get<TagImplication[]>(endpoints.tagImplications.list)) ?? []
-    toastStore.success('Implication removed.')
+    toast.success('Removed the implication')
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Failed to remove implication'))
+    toast.error("Couldn't remove the implication", getErrorMessage(e))
+  } finally {
+    removing.value = null
   }
 }
 
@@ -157,34 +157,37 @@ onMounted(loadData)
 <template>
   <section class="section">
     <div class="container">
-      <LoadingSpinner v-if="loading" />
+      <KitLoadingState v-if="loading" class="page-loading" />
 
-      <EmptyState
-        v-else-if="loadFailed || !tagInfo"
-        icon="fa-solid fa-link"
-        :title="loadFailed ? 'Could not load tag data.' : 'Tag not found.'"
-      >
-        <button v-if="loadFailed" type="button" class="button" @click="loadData">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-          <span>Retry</span>
-        </button>
-      </EmptyState>
+      <KitErrorState
+        v-else-if="loadError !== null"
+        title="Couldn't load the tag"
+        :message="loadError"
+        @retry="loadData"
+      />
+
+      <KitEmptyState v-else-if="!tagInfo" title="Tag not found.">
+        <template #icon><font-awesome-icon icon="fa-solid fa-link" /></template>
+      </KitEmptyState>
 
       <template v-else>
-        <PageHeader :title="tagInfo.tagName" :meta="getCategoryNameById(tagInfo.categoryId)">
+        <KitPageHeader
+          :title="tagInfo.tagName"
+          :eyebrow="getCategoryNameById(tagInfo.categoryId)"
+          :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
+        >
+          <template #description>
+            When this tag is added to media, all implied tags below are automatically added too.
+            Implications are transitive — if this tag implies <em>A</em> and <em>A</em> implies
+            <em>B</em>, then adding this tag will also add both <em>A</em> and <em>B</em>.
+          </template>
           <template v-if="authenticated" #actions>
             <button type="button" class="button is-primary" @click="openModal">
               <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
               <span>Add Implication</span>
             </button>
           </template>
-        </PageHeader>
-
-        <p class="mb-5 has-text-grey">
-          When this tag is added to media, all implied tags below are automatically added too.
-          Implications are transitive — if this tag implies <em>A</em> and <em>A</em> implies
-          <em>B</em>, then adding this tag will also add both <em>A</em> and <em>B</em>.
-        </p>
+        </KitPageHeader>
 
         <!-- This tag implies -->
         <h2 class="title is-5 mt-5">
@@ -209,18 +212,18 @@ onMounted(loadData)
                 </router-link>
               </td>
               <td v-if="authenticated">
-                <AppTooltip label="Remove implication">
+                <KitTooltip text="Remove implication">
                   <button
                     type="button"
                     class="button is-small is-danger is-outlined"
+                    :class="{ 'is-loading': removing === impl }"
+                    :disabled="removing === impl"
                     aria-label="Remove implication"
-                    @click="
-                      askRemoveImplication(impl.tagId, impl.impliedTagId, impl.impliedTagName)
-                    "
+                    @click="removeImplication(impl)"
                   >
                     <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
                   </button>
-                </AppTooltip>
+                </KitTooltip>
               </td>
             </tr>
           </tbody>
@@ -252,16 +255,18 @@ onMounted(loadData)
                 </router-link>
               </td>
               <td v-if="authenticated">
-                <AppTooltip label="Remove implication">
+                <KitTooltip text="Remove implication">
                   <button
                     type="button"
                     class="button is-small is-danger is-outlined"
+                    :class="{ 'is-loading': removing === impl }"
+                    :disabled="removing === impl"
                     aria-label="Remove implication"
-                    @click="askRemoveImplication(impl.tagId, impl.impliedTagId, impl.tagName)"
+                    @click="removeImplication(impl)"
                   >
                     <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
                   </button>
-                </AppTooltip>
+                </KitTooltip>
               </td>
             </tr>
           </tbody>
@@ -269,15 +274,14 @@ onMounted(loadData)
         <p v-else class="has-text-centered has-text-grey py-4">No other tags imply this tag.</p>
       </template>
 
-      <AppDialog
-        :open="showModal"
+      <KitDialog
+        v-model:open="showModal"
         :title="`Add Implication for ${tagInfo?.tagName ?? ''}`"
-        @update:open="!$event && closeModal()"
+        :description="`When &quot;${tagInfo?.tagName ?? ''}&quot; is added to a media item, the selected tag will be automatically added too.`"
+        submit-label="Add Implication"
+        :busy="implLoading"
+        @submit="submitImplication"
       >
-        <p class="mb-4">
-          When <strong>{{ tagInfo?.tagName }}</strong> is added to a media item, the selected tag
-          will be automatically added too.
-        </p>
         <div class="field">
           <label class="label" for="implied-tag-search">Implied Tag</label>
           <div class="control">
@@ -308,36 +312,7 @@ onMounted(loadData)
         <p v-if="implHelp" class="help" :class="implHelpClass">
           {{ implHelp }}
         </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-primary"
-            :class="{ 'is-loading': implLoading }"
-            @click="submitImplication"
-          >
-            Add Implication
-          </button>
-          <button type="button" class="button is-ghost" @click="closeModal">Cancel</button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
-        :open="removeTarget !== null"
-        title="Remove this implication?"
-        destructive
-        @update:open="!$event && (removeTarget = null)"
-      >
-        <p>
-          <strong>{{ removeTarget?.label }}</strong> will no longer be applied automatically.
-          Existing media keep the tags they already have.
-        </p>
-
-        <template #footer>
-          <button type="button" class="button is-danger" @click="removeImplication">Remove</button>
-          <button type="button" class="button is-ghost" @click="removeTarget = null">Cancel</button>
-        </template>
-      </AppDialog>
+      </KitDialog>
     </div>
   </section>
 </template>

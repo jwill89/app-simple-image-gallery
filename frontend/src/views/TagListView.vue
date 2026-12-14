@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
+import {
+  KitDialog,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { useTagSearch } from '../composables/useTagSearch'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import { endpoints } from '../api/endpoints'
 import type { Tag } from '../types'
 import {
@@ -11,11 +16,7 @@ import {
   getCategoryClassById,
   getCategoryNameById,
 } from '../constants/categories'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import EmptyState from '../components/EmptyState.vue'
-import PageHeader from '../components/PageHeader.vue'
 import PaginationBar from '../components/PaginationBar.vue'
-import AppDialog from '../components/AppDialog.vue'
 import AppMenu from '../components/AppMenu.vue'
 import AppMenuItem from '../components/AppMenuItem.vue'
 import { useAuthStore } from '../stores/auth'
@@ -25,7 +26,6 @@ const INPUT_DELAY_MS = 150
 
 const api = useApi()
 const store = useGalleryStore()
-const toastStore = useToastStore()
 
 const auth = useAuthStore()
 // Editing is an admin's.
@@ -56,6 +56,7 @@ const formCategoryId = ref<number | string>('')
 const formEditTag = ref<CountedTag | null>(null)
 const formHelp = ref('')
 const formHelpClass = ref('')
+const formLoading = ref(false)
 
 // Migrate modal state
 const showMigrateModal = ref(false)
@@ -75,6 +76,12 @@ const deleteMigrateTargetId = ref<number | null>(null)
 const deleteHelp = ref('')
 const deleteHelpClass = ref('')
 const deleteLoading = ref(false)
+/** What deleting the tag takes away. */
+const deleteDescription = computed(() => {
+  const count = deleteTargetTag.value?.mediaCount ?? 0
+  const items = `${count.toLocaleString()} media item${count === 1 ? '' : 's'}`
+  return `${count === 0 ? 'No media has it.' : `It comes off ${items}.`} It can't be undone.`
+})
 
 const migrateTargetOptions = useTagSearch(migrateTargetSearch, () =>
   migrateSourceTag.value ? [migrateSourceTag.value.tagId] : [],
@@ -106,14 +113,15 @@ function ariaSort(key: string): 'ascending' | 'descending' | 'none' {
   return sortAsc.value ? 'ascending' : 'descending'
 }
 
-const loadFailed = ref(false)
+/** Why the last load failed; null when it didn't. */
+const loadError = ref<string | null>(null)
 let loadSeq = 0
 
 async function loadTags(showSpinner = true) {
   if (showSpinner) {
     loading.value = true
   }
-  loadFailed.value = false
+  loadError.value = null
   // Only the latest request's answer counts; an earlier one may arrive later.
   const seq = ++loadSeq
   try {
@@ -145,8 +153,7 @@ async function loadTags(showSpinner = true) {
     if (seq !== loadSeq) {
       return
     }
-    toastStore.error(getErrorMessage(e, 'Failed to load tags'))
-    loadFailed.value = true
+    loadError.value = getErrorMessage(e)
     pagedTags.value = []
   } finally {
     if (seq === loadSeq) {
@@ -227,6 +234,7 @@ async function submitForm() {
     return
   }
 
+  formLoading.value = true
   try {
     if (formMode.value === 'edit' && formEditTag.value !== null) {
       const changes = changedFields(formEditTag.value)
@@ -249,6 +257,8 @@ async function submitForm() {
       getFieldError(e, 'categoryId') ||
       getErrorMessage(e, 'Error saving tag.')
     formHelpClass.value = 'is-danger'
+  } finally {
+    formLoading.value = false
   }
 }
 
@@ -397,15 +407,15 @@ onMounted(() => {
 <template>
   <section class="section">
     <div class="container is-wide">
-      <LoadingSpinner v-if="loading" />
-      <EmptyState v-else-if="loadFailed" icon="fa-solid fa-tags" title="Could not load tags.">
-        <button type="button" class="button" @click="loadTags()">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-          <span>Retry</span>
-        </button>
-      </EmptyState>
+      <KitLoadingState v-if="loading" class="page-loading" />
+      <KitErrorState
+        v-else-if="loadError !== null"
+        title="Couldn't load the tags"
+        :message="loadError"
+        @retry="loadTags()"
+      />
       <template v-else>
-        <PageHeader title="Tags" :meta="`${totalTags.toLocaleString()} tags`">
+        <KitPageHeader title="Tags" :description="`${totalTags.toLocaleString()} tags`">
           <template v-if="authenticated" #actions>
             <button type="button" class="button is-primary" @click="openNewTagModal">
               <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
@@ -420,7 +430,7 @@ onMounted(() => {
               <span>Import Rules</span>
             </router-link>
           </template>
-        </PageHeader>
+        </KitPageHeader>
 
         <!-- Search and page size -->
         <div class="field is-grouped mb-4">
@@ -583,10 +593,13 @@ onMounted(() => {
         />
       </template>
 
-      <AppDialog
+      <KitDialog
         :open="showFormModal"
         :title="formMode === 'edit' ? 'Edit Tag' : 'New Tag'"
-        @update:open="!$event && closeModal()"
+        :submit-label="formMode === 'edit' ? 'Save Changes' : 'Create Tag'"
+        :busy="formLoading"
+        @update:open="closeModal"
+        @submit="submitForm"
       >
         <div class="field">
           <label class="label" for="tag-name">Tag Name</label>
@@ -599,7 +612,6 @@ onMounted(() => {
               type="text"
               placeholder="Enter tag name"
               @input="onTagNameInput"
-              @keyup.enter="submitForm"
             />
             <span class="icon is-left">
               <font-awesome-icon icon="fa-solid fa-tag" />
@@ -626,26 +638,17 @@ onMounted(() => {
             </div>
           </div>
         </div>
+      </KitDialog>
 
-        <template #footer>
-          <button type="button" class="button is-primary" @click="submitForm">
-            {{ formMode === 'edit' ? 'Save Changes' : 'Create Tag' }}
-          </button>
-          <button type="button" class="button is-ghost" @click="closeModal">Cancel</button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
+      <KitDialog
         :open="showMigrateModal"
         title="Migrate Tag"
-        @update:open="!$event && closeMigrateModal()"
+        :description="`Migrate all items tagged with &quot;${migrateSourceTag?.tagName ?? ''}&quot; to another tag. Items that already have the target tag will simply have the source tag removed.`"
+        submit-label="Migrate"
+        :busy="migrateLoading"
+        @update:open="closeMigrateModal"
+        @submit="submitMigrate"
       >
-        <p class="mb-4">
-          Migrate all items tagged with
-          <strong>{{ migrateSourceTag?.tagName }}</strong>
-          to another tag. Items that already have the target tag will simply have the source tag
-          removed.
-        </p>
         <div class="field">
           <label class="label" for="migrate-target-search">Target Tag</label>
           <div class="control">
@@ -676,30 +679,19 @@ onMounted(() => {
         <p v-if="migrateHelp" class="help" :class="migrateHelpClass">
           {{ migrateHelp }}
         </p>
+      </KitDialog>
 
-        <template #footer>
-          <button
-            type="button"
-            class="button is-warning"
-            :class="{ 'is-loading': migrateLoading }"
-            @click="submitMigrate"
-          >
-            Migrate
-          </button>
-          <button type="button" class="button is-ghost" @click="closeMigrateModal">Cancel</button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
+      <KitDialog
         :open="showDeleteModal"
-        title="Delete Tag"
-        destructive
-        @update:open="!$event && closeDeleteModal()"
+        :title="`Delete the tag &quot;${deleteTargetTag?.tagName ?? ''}&quot;?`"
+        :description="deleteDescription"
+        alert
+        danger
+        submit-label="Delete"
+        :busy="deleteLoading"
+        @update:open="closeDeleteModal"
+        @submit="submitDelete"
       >
-        <p class="mb-4">
-          Are you sure you want to delete
-          <strong>{{ deleteTargetTag?.tagName }}</strong>? This will remove the tag from all items.
-        </p>
         <div class="field">
           <label class="checkbox">
             <input v-model="deleteMigrateFirst" type="checkbox" />
@@ -736,19 +728,7 @@ onMounted(() => {
         <p v-if="deleteHelp" class="help" :class="deleteHelpClass">
           {{ deleteHelp }}
         </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-danger"
-            :class="{ 'is-loading': deleteLoading }"
-            @click="submitDelete"
-          >
-            Delete
-          </button>
-          <button type="button" class="button is-ghost" @click="closeDeleteModal">Cancel</button>
-        </template>
-      </AppDialog>
+      </KitDialog>
     </div>
   </section>
 </template>

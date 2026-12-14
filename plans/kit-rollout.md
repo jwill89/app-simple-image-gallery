@@ -2,7 +2,7 @@
 
 Written 2026-12-01 against shared-components-vue v0.16.1, from the Gallery's code. The kit's own plan, and the order every app moves in, is shared-components-vue's `PLAN.md`; this file covers only what is the Gallery's. It closes the Layout departure in AGENTS.md, which ends "on the move onto the component kit".
 
-**Status:** steps 1 to 5 are done: the kit, v0.23.1, is installed and themed, and no screen has moved yet. Step 6, the shared pieces, is next. The owner confirmed the Gallery as the next app to move on 2026-12-14.
+**Status:** steps 1 to 6 are done: the kit, v0.23.1, is installed and themed, and every screen's dialogs, toasts, alerts, states, page header, tooltips and skip link come from it. Step 7, screen by screen, is next. The owner confirmed the Gallery as the next app to move on 2026-12-14.
 
 ## Why the Gallery goes early
 
@@ -80,7 +80,11 @@ Danger is already one color for words and fills, with `--danger-fg` on it, as th
 4. `layers.css` with Bulma in `base`; install the kit from its release file; `kit-theme.css` with its spec (every kit token set, each from a Gallery token); `e2e/contrast.spec.ts` runs the kit's `TOKEN_PAIRS` in both schemes; `--focus` points at `--link`; the kit's `style.css`; the confirm and lightbox hosts. Nothing on screen changes yet but the ring's color. **Done** 2026-12-14, with v0.23.1: 437 views of the pages, their dialogs and menus were compared before and after, by computed styles and by picture, at 390 and 1280 px in both schemes and at 1600 px in the light one. Until Bulma goes, every page loads both: the built stylesheet is 827 KB (86 KB gzipped), and the entry script is 10 KB larger gzipped.
    - **The toast host moved to step 6**, where it takes `ToastContainer`'s place. Mounted beside it, every page has two landmarks named "Notifications (F8)", one always empty, and axe refuses them.
 5. `layout.css`, empty to start; it grows as screens move. **Done** with step 4.
-6. The shared pieces, everywhere at once: the dialogs, toasts (KitToastHost mounted as ToastContainer goes), alerts and states, the spinner, the page header and its crumbs, the tooltip, the skip link.
+6. The shared pieces, everywhere at once: the dialogs, toasts (KitToastHost mounted as ToastContainer goes), alerts and states, the spinner, the page header and its crumbs, the tooltip, the skip link. **Done** 2026-12-14; AGENTS.md §8 says how each is used. The end-to-end specs passed unchanged, and the pages, dialogs, menus and toasts were looked over beside their old pictures at 390 and 1280 px in both schemes. What step 7 finds waiting:
+   - The fields inside the dialogs still wear Bulma's classes, so a dialog's own buttons are 44 px tall and its fields 34.
+   - On a phone the navbar is two rows, taller than `--navbar-h`, so a toast covers its second row.
+   - `style.css` holds three rules only for the kit's sake: headings' bold, an `svg`'s own size, and no Bulma margin between a dialog's fields. The first two go with Bulma in step 8, the last once the dialogs' fields are the kit's.
+   - A crumb with a short name sits about 10 px in from the title under it: the kit centers it in a 44 px press area. That is the kit's to change.
 7. Screen by screen, the public pages first and the admin last: buttons, fields and form controls onto the kit, layout and type onto `layout.css`, each screen's flow green before and after. The menus and ThemeMenu onto KitMenu, PaginationBar onto KitPagination, TagMultiSelect onto KitCombobox with its own search, the passkeys onto `usePasskeys()` and KitPasskeyList, AppLightbox onto KitLightbox (which swipes, and pinches into a picture once the kit has the pinch TarotGen.io's plan asks of it), the heart onto KitIconButton's `pressed`, Turnstile onto KitTurnstileWidget, and UploadView's file input onto KitFileField with its drop zone.
 8. Bulma comes out with its last class; ESLint refuses `bulma`; `style.css`'s overrides of it are deleted; AGENTS.md's Styling row and Layout departure are rewritten, and its note that `.notification` is left unstyled goes with Bulma.
 

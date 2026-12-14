@@ -1,31 +1,37 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
+import {
+  KitDialog,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
 import { useAuthStore } from '../stores/auth'
-import { useToastStore } from '../stores/toast'
 import type { User } from '../types'
-import PageHeader from '../components/PageHeader.vue'
 import SignInGate from '../components/SignInGate.vue'
-import AppDialog from '../components/AppDialog.vue'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
 
 const api = useApi()
 const auth = useAuthStore()
-const toast = useToastStore()
+const toast = useToast()
 
 const users = ref<User[]>([])
 const loading = ref(false)
+const loadError = ref<string | null>(null)
 
 async function loadUsers() {
   if (!auth.isAdmin) {
     return
   }
   loading.value = true
+  loadError.value = null
   try {
     users.value = (await api.get<User[]>(endpoints.users.all)) ?? []
   } catch (e) {
-    toast.error(getErrorMessage(e, 'Could not load the accounts.'), 6000, 'Users')
+    loadError.value = getErrorMessage(e)
   } finally {
     loading.value = false
   }
@@ -50,12 +56,10 @@ async function setAdmin(user: User, isAdmin: boolean) {
       replace(updated)
     }
     toast.success(
-      isAdmin ? `${user.username} is now an admin.` : `${user.username} is no longer an admin.`,
-      4000,
-      'Users',
+      isAdmin ? `${user.username} is now an admin` : `${user.username} is no longer an admin`,
     )
   } catch (e) {
-    toast.error(getErrorMessage(e, 'Could not change the account.'), 6000, 'Users')
+    toast.error("Couldn't change the account", getErrorMessage(e))
   }
 }
 
@@ -63,6 +67,7 @@ async function setAdmin(user: User, isAdmin: boolean) {
 const passwordFor = ref<User | null>(null)
 const newPassword = ref('')
 const passwordError = ref('')
+const settingPassword = ref(false)
 
 function askPassword(user: User) {
   passwordFor.value = user
@@ -75,34 +80,45 @@ async function setPassword() {
   if (!user) {
     return
   }
+  if (newPassword.value.length < 8) {
+    passwordError.value = 'At least 8 characters.'
+    return
+  }
+  settingPassword.value = true
   try {
     await api.patch<User>(endpoints.users.byId(user.id), { password: newPassword.value })
     passwordFor.value = null
-    toast.success(
-      `${user.username} has a new password, and is signed out everywhere.`,
-      5000,
-      'Users',
-    )
+    toast.success(`${user.username} has a new password`, 'They are signed out everywhere.')
   } catch (e) {
     passwordError.value =
       getFieldError(e, 'password') || getErrorMessage(e, 'Could not set the password.')
+  } finally {
+    settingPassword.value = false
   }
 }
 
 // ── Delete ───────────────────────────────────────────────────────────
-const deleting = ref<User | null>(null)
+/** The account whose deletion is under way. */
+const deleting = ref<number | null>(null)
 
-async function deleteUser() {
-  const user = deleting.value
-  if (!user) {
+async function deleteUser(user: User) {
+  const sure = await confirm({
+    title: `Delete ${user.username}'s account?`,
+    message:
+      "Their lists, blocked tags and saved searches go with it. The media stays. It can't be undone.",
+    confirmLabel: 'Delete',
+    danger: true,
+  })
+  if (!sure) {
     return
   }
+  deleting.value = user.id
   try {
     await api.del(endpoints.users.byId(user.id))
     users.value = users.value.filter((u) => u.id !== user.id)
-    toast.success(`Deleted ${user.username}'s account.`, 4000, 'Users')
+    toast.success(`Deleted ${user.username}'s account`)
   } catch (e) {
-    toast.error(getErrorMessage(e, 'Could not delete the account.'), 6000, 'Users')
+    toast.error("Couldn't delete the account", getErrorMessage(e))
   } finally {
     deleting.value = null
   }
@@ -117,8 +133,21 @@ function joined(user: User): string {
   <section class="section">
     <div class="container">
       <SignInGate admin>
-        <PageHeader title="Users" :meta="`${users.length.toLocaleString()} accounts`" />
-        <LoadingSpinner v-if="loading && users.length === 0" />
+        <KitPageHeader
+          title="Users"
+          :description="
+            users.length === 0
+              ? undefined
+              : `${users.length.toLocaleString()} account${users.length === 1 ? '' : 's'}`
+          "
+        />
+        <KitLoadingState v-if="loading && users.length === 0" class="page-loading" />
+        <KitErrorState
+          v-else-if="loadError !== null"
+          title="Couldn't load the accounts"
+          :message="loadError"
+          @retry="loadUsers"
+        />
         <div v-else class="table-container">
           <table class="table is-fullwidth is-hoverable">
             <thead>
@@ -153,7 +182,9 @@ function joined(user: User): string {
                     v-if="!isYou(user)"
                     type="button"
                     class="button is-small is-danger is-outlined"
-                    @click="deleting = user"
+                    :class="{ 'is-loading': deleting === user.id }"
+                    :disabled="deleting === user.id"
+                    @click="deleteUser(user)"
                   >
                     Delete
                   </button>
@@ -167,46 +198,26 @@ function joined(user: User): string {
           </p>
         </div>
 
-        <AppDialog
+        <KitDialog
           :open="passwordFor !== null"
           :title="`New password for ${passwordFor?.username ?? ''}`"
-          @update:open="(open) => !open && (passwordFor = null)"
+          description="They'll be signed out everywhere, and sign in with this one."
+          submit-label="Set password"
+          :busy="settingPassword"
+          @update:open="passwordFor = null"
+          @submit="setPassword"
         >
-          <p class="mb-3">They'll be signed out everywhere, and sign in with this one.</p>
-          <input
-            v-model="newPassword"
-            class="input"
-            type="password"
-            autocomplete="new-password"
-            aria-label="New password"
-            @keyup.enter="setPassword"
-          />
-          <p v-if="passwordError" class="help is-danger" role="alert">{{ passwordError }}</p>
-          <template #footer>
-            <button type="button" class="button" @click="passwordFor = null">Cancel</button>
-            <button
-              type="button"
-              class="button is-primary"
-              :disabled="newPassword.length < 8"
-              @click="setPassword"
-            >
-              Set password
-            </button>
-          </template>
-        </AppDialog>
-
-        <AppDialog
-          :open="deleting !== null"
-          :title="`Delete ${deleting?.username ?? ''}'s account?`"
-          destructive
-          @update:open="(open) => !open && (deleting = null)"
-        >
-          <p>Their lists, blocked tags and saved searches go with it. The media stays.</p>
-          <template #footer>
-            <button type="button" class="button" @click="deleting = null">Cancel</button>
-            <button type="button" class="button is-danger" @click="deleteUser">Delete</button>
-          </template>
-        </AppDialog>
+          <div>
+            <input
+              v-model="newPassword"
+              class="input"
+              type="password"
+              autocomplete="new-password"
+              aria-label="New password"
+            />
+            <p v-if="passwordError" class="help is-danger" role="alert">{{ passwordError }}</p>
+          </div>
+        </KitDialog>
       </SignInGate>
     </div>
   </section>

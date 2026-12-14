@@ -1,12 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { useToast } from '@jwill89/shared-components-vue'
 import { useApi, getErrorStatus, whenUnauthorized } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
 import type { AuthConfig, SessionResponse, SignInResponse, User } from '../types'
 import { useAccountStore } from './account'
 import { useFavoritesStore } from './favorites'
 import { useGalleryStore } from './gallery'
-import { useToastStore } from './toast'
 
 /** What a sign-in or sign-up sends; the Turnstile token when the server checks for bots. */
 export interface Credentials {
@@ -104,10 +104,9 @@ export const useAuthStore = defineStore('auth', () => {
     try {
       await Promise.all([useFavoritesStore().signedIn(), useAccountStore().load()])
     } catch {
-      useToastStore().warning(
-        'You are signed in, but your lists and settings could not be loaded. Reload the page to try again.',
-        8000,
-        'Account',
+      useToast().warning(
+        "Couldn't load your lists and settings",
+        'You are signed in. Reload the page to try again.',
       )
     }
   }

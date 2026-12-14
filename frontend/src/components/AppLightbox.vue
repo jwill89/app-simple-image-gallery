@@ -4,7 +4,7 @@ import { DialogRoot, DialogPortal, DialogOverlay, DialogContent, DialogTitle } f
 /**
  * Full-bleed image viewer.
  *
- * Deliberately not built on AppDialog: this has no header, no padded body and
+ * Deliberately not built on KitDialog: this has no header, no padded body and
  * no footer — the image *is* the content, so the usual dialog chrome would just
  * shrink it. It still rides Reka's Dialog for the focus trap, Escape handling
  * and scroll lock.

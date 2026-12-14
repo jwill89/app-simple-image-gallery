@@ -1,9 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
+import { useToast } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
 import type { FavoriteList } from '../types'
-import { useToastStore } from './toast'
 import { readPreference, writePreference } from '../storage'
 
 const STORAGE_KEY = 'gallery_favorites'
@@ -38,7 +38,7 @@ function saveToStorage(ids: Set<number>): void {
  */
 export const useFavoritesStore = defineStore('favorites', () => {
   const api = useApi()
-  const toast = useToastStore()
+  const toast = useToast()
 
   const localIds = ref(loadFromStorage())
   watch(localIds, (v) => {
@@ -104,7 +104,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
       if (isDefault) {
         accountIds.value = withId(accountIds.value, mediaId, !present)
       }
-      toast.error(getErrorMessage(e, 'Could not change the list.'), 6000, 'Lists')
+      toast.error("Couldn't change the list", getErrorMessage(e))
     }
   }
 
@@ -129,9 +129,8 @@ export const useFavoritesStore = defineStore('favorites', () => {
       localIds.value = new Set()
       if (added > 0) {
         toast.success(
-          `Moved ${added.toLocaleString()} favorite${added === 1 ? '' : 's'} from this browser into your account.`,
-          6000,
-          'Favorites',
+          `Moved ${added.toLocaleString()} favorite${added === 1 ? '' : 's'} into your account`,
+          'They were kept in this browser until you signed in.',
         )
         await reloadLists()
       }

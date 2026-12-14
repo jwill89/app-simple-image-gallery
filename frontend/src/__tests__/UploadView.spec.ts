@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia, type Pinia } from 'pinia'
+import { dismissAllToasts, onToast } from '@jwill89/shared-components-vue'
 import type * as UseApiModule from '../composables/useApi'
 import { ApiError } from '../composables/useApi'
-import { useToastStore } from '../stores/toast'
 import { useAuthStore } from '../stores/auth'
 import type { TagImportStatus } from '../types'
 import UploadView from '../views/UploadView.vue'
@@ -79,14 +79,18 @@ function importsAnswer(statusFor: (id: number, poll: number) => Partial<TagImpor
 const importPolls = () =>
   get.mock.calls.filter(([url]) => String(url).startsWith('/media/tag-imports')).length
 
-const messages = () => useToastStore().toasts.map((t) => t.message)
+/** What the page's toasts have said so far, title and detail together. */
+let said: string[] = []
 
 const sent = (call: number) => (upload.mock.calls[call]![1] as FormData).getAll('files[]').length
 
 let pinia: Pinia
+let stopListening: () => void
 
 async function uploadThrough(files: File[], { fetchTags = false } = {}) {
-  const wrapper = mount(UploadView, { global: { plugins: [pinia], stubs: { PageHeader: true } } })
+  const wrapper = mount(UploadView, {
+    global: { plugins: [pinia], stubs: { KitPageHeader: true } },
+  })
   if (fetchTags) {
     await wrapper.get('input[type="checkbox"]').setValue(true)
   }
@@ -99,6 +103,10 @@ async function uploadThrough(files: File[], { fetchTags = false } = {}) {
 }
 
 beforeEach(() => {
+  said = []
+  stopListening = onToast(({ title, detail }) => {
+    said.push(detail === undefined ? title : `${title}. ${detail}`)
+  })
   pinia = createPinia()
   setActivePinia(pinia)
   // The page is an admin's.
@@ -111,6 +119,8 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  stopListening()
+  dismissAllToasts()
   vi.useRealTimers()
 })
 
@@ -132,9 +142,7 @@ describe('UploadView', () => {
     expect([sent(0), sent(1)]).toEqual([20, 8])
     expect(wrapper.text()).toContain('28 uploaded.')
     expect(wrapper.find('.file-list').exists()).toBe(false)
-    expect(useToastStore().toasts.map((t) => t.message)).toEqual([
-      '28 file(s) uploaded successfully.',
-    ])
+    expect(said).toEqual(['Uploaded 28 files'])
   })
 
   it('fails a file the server did not answer for, and keeps it selected', async () => {
@@ -148,9 +156,7 @@ describe('UploadView', () => {
     const left = wrapper.findAll('.file-item')
     expect(left.map((row) => row.get('.file-item-name').text())).toEqual(['f18.jpg', 'f19.jpg'])
     expect(left[0]!.text()).toContain('The server did not receive this file')
-    expect(useToastStore().toasts.map((t) => t.message)).toContain(
-      '2 file(s) could not be uploaded. Check the results below for details.',
-    )
+    expect(said).toContain("Couldn't upload 2 files. The list says why for each.")
   })
 
   it("fails a failed request's files with its message, and sends the rest", async () => {
@@ -163,9 +169,7 @@ describe('UploadView', () => {
     expect(wrapper.text()).toContain('20 uploaded, 8 failed.')
     expect(wrapper.findAll('.file-item')).toHaveLength(8)
     expect(wrapper.get('.file-item').text()).toContain('The server is busy.')
-    expect(useToastStore().toasts.map((t) => t.message)).toContain(
-      '8 file(s) could not be uploaded. The server is busy.',
-    )
+    expect(said).toContain("Couldn't upload 8 files. The server is busy.")
   })
 
   it('reports the tags applied, and the files with no post, once the lookups have run', async () => {
@@ -176,21 +180,21 @@ describe('UploadView', () => {
 
     const wrapper = await uploadThrough(images(3), { fetchTags: true })
 
-    expect(messages()).toEqual(['3 file(s) uploaded successfully. Fetching their Danbooru tags…'])
+    expect(said).toEqual(['Uploaded 3 files. Fetching Danbooru tags…'])
     expect(wrapper.text()).toContain('3 uploaded. Fetching Danbooru tags for 3 of them…')
 
     await poll()
 
-    expect(messages()).toEqual([
-      '3 file(s) uploaded successfully. Fetching their Danbooru tags…',
-      '12 Danbooru tags applied to 1 file(s).',
-      'Danbooru has no post for 2 file(s), so they were uploaded without tags.',
+    expect(said).toEqual([
+      'Uploaded 3 files. Fetching Danbooru tags…',
+      'Applied 12 Danbooru tags. To 1 file.',
+      'No Danbooru post for 2 files. Uploaded without tags.',
     ])
     expect(wrapper.text()).toContain('3 uploaded. 2 have no post on Danbooru.')
     expect(wrapper.text()).not.toContain('Fetching Danbooru tags')
   })
 
-  it("warns, until dismissed, of a failed Danbooru lookup with the server's reason", async () => {
+  it("warns of a failed Danbooru lookup, and keeps the server's reason on the page", async () => {
     const blocked = "Danbooru's firewall (Cloudflare) blocked this server's request."
     upload.mockImplementation((_url: string, form: FormData) => Promise.resolve(queuedAnswer(form)))
     importsAnswer(() => ({ status: 'failed', error: blocked }))
@@ -198,13 +202,9 @@ describe('UploadView', () => {
     const wrapper = await uploadThrough(images(3), { fetchTags: true })
     await poll()
 
-    const toasts = useToastStore().toasts
-    expect(toasts.map((t) => t.message)).toContain(
-      `Danbooru tags could not be fetched for 3 file(s). ${blocked}`,
-    )
-    expect(toasts.find((t) => t.title === 'Tags Not Fetched')?.duration).toBe(0)
+    expect(said).toContain(`Couldn't fetch tags for 3 files. ${blocked}`)
     expect(wrapper.text()).toContain(
-      '3 uploaded. Danbooru tags could not be fetched for 3 of them.',
+      `3 uploaded. Danbooru tags could not be fetched for 3 of them. ${blocked}`,
     )
   })
 
@@ -219,7 +219,7 @@ describe('UploadView', () => {
 
     expect(importPolls()).toBe(2)
     expect(get).toHaveBeenLastCalledWith('/media/tag-imports?ids=1001')
-    expect(messages()).toContain('4 Danbooru tags applied to 2 file(s).')
+    expect(said).toContain('Applied 4 Danbooru tags. To 2 files.')
   })
 
   it('stops asking after five minutes, and says the lookups are still running', async () => {
@@ -230,8 +230,8 @@ describe('UploadView', () => {
     await poll(151)
 
     expect(importPolls()).toBe(150)
-    expect(messages()).toContain(
-      "Danbooru tags are still being fetched for 2 file(s); they will show on each file's page once done.",
+    expect(said).toContain(
+      "Still fetching tags for 2 files. They will show on each file's page once done.",
     )
   })
 
@@ -248,8 +248,10 @@ describe('UploadView', () => {
     const wrapper = await uploadThrough(images(2), { fetchTags: true })
     await poll()
 
-    expect(messages()).toContain(`Danbooru tags could not be fetched for 2 file(s). ${notSetUp}`)
-    expect(wrapper.text()).toContain('Danbooru tags could not be fetched for 2 of them.')
+    expect(said).toContain(`Couldn't fetch tags for 2 files. ${notSetUp}`)
+    expect(wrapper.text()).toContain(
+      `Danbooru tags could not be fetched for 2 of them. ${notSetUp}`,
+    )
     expect(importPolls()).toBe(0)
   })
 
@@ -258,9 +260,7 @@ describe('UploadView', () => {
 
     await uploadThrough(images(2))
 
-    expect(useToastStore().toasts.map((t) => t.message)).toEqual([
-      '2 file(s) uploaded successfully.',
-    ])
+    expect(said).toEqual(['Uploaded 2 files'])
   })
 
   it('does not send a file over the size limit', async () => {

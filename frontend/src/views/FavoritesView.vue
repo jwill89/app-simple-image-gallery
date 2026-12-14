@@ -1,18 +1,22 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import {
+  KitDialog,
+  KitEmptyState,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { useFavoritesStore } from '../stores/favorites'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import { endpoints } from '../api/endpoints'
 import type { MediaItem } from '../types'
 import GalleryCard from '../components/GalleryCard.vue'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import PageHeader from '../components/PageHeader.vue'
-import EmptyState from '../components/EmptyState.vue'
 import PaginationBar from '../components/PaginationBar.vue'
-import AppDialog from '../components/AppDialog.vue'
 
 const PER_PAGE = 60
 /** The most ids one POST /media/by-ids may ask for. */
@@ -22,11 +26,11 @@ const router = useRouter()
 const api = useApi()
 const favorites = useFavoritesStore()
 const store = useGalleryStore()
-const toastStore = useToastStore()
+const toast = useToast()
 
 const items = ref<MediaItem[]>([])
 const loading = ref(false)
-const loadFailed = ref(false)
+const loadError = ref<string | null>(null)
 
 // ── Which list (signed in) ───────────────────────────────────────────
 const selectedId = ref<number | null>(null)
@@ -38,14 +42,15 @@ const selected = computed(
 const isEmpty = computed(() =>
   favorites.isAccount ? (selected.value?.mediaCount ?? 0) === 0 : favorites.count === 0,
 )
-const meta = computed(() => {
+/** How many the list holds, under its name. */
+const held = computed(() => {
   const n = favorites.isAccount ? (selected.value?.mediaCount ?? 0) : favorites.count
-  return n === 0 ? '' : `${n.toLocaleString()} saved`
+  return n === 0 ? undefined : `${n.toLocaleString()} saved`
 })
 
 async function load() {
   loading.value = true
-  loadFailed.value = false
+  loadError.value = null
   try {
     if (favorites.isAccount) {
       await loadList()
@@ -55,8 +60,7 @@ async function load() {
     // Gallery context for the detail page's previous/next.
     store.lastViewedItemIds = items.value.map((i) => i.mediaId)
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Failed to load favorites.'), 6000, 'Load Failed')
-    loadFailed.value = true
+    loadError.value = getErrorMessage(e)
   } finally {
     loading.value = false
   }
@@ -137,7 +141,8 @@ watch(
 const nameDialog = ref<'create' | 'rename' | null>(null)
 const listName = ref('')
 const nameError = ref('')
-const deleteOpen = ref(false)
+const savingName = ref(false)
+const deleting = ref(false)
 
 function openCreate() {
   listName.value = ''
@@ -153,6 +158,11 @@ function openRename() {
 
 async function saveName() {
   const name = listName.value.trim()
+  if (name === '') {
+    nameError.value = 'Give the list a name.'
+    return
+  }
+  savingName.value = true
   try {
     if (nameDialog.value === 'create') {
       const list = await favorites.createList(name)
@@ -165,6 +175,8 @@ async function saveName() {
     nameDialog.value = null
   } catch (e) {
     nameError.value = getFieldError(e, 'name') || getErrorMessage(e, 'Could not save the list.')
+  } finally {
+    savingName.value = false
   }
 }
 
@@ -173,16 +185,26 @@ async function deleteList() {
   if (!list) {
     return
   }
+  const sure = await confirm({
+    title: `Delete the list "${list.name}"?`,
+    message: 'The list goes; the media in it stays in the gallery.',
+    confirmLabel: 'Delete list',
+    danger: true,
+  })
+  if (!sure) {
+    return
+  }
+  deleting.value = true
   try {
     await favorites.deleteList(list.listId)
-    toastStore.success(`Deleted the list "${list.name}".`, 4000, 'Lists')
+    toast.success(`Deleted the list "${list.name}"`)
     selectedId.value = null
     page.value = 1
     void load()
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Could not delete the list.'), 6000, 'Lists')
+    toast.error("Couldn't delete the list", getErrorMessage(e))
   } finally {
-    deleteOpen.value = false
+    deleting.value = false
   }
 }
 </script>
@@ -190,9 +212,9 @@ async function deleteList() {
 <template>
   <section class="section">
     <div class="gallery-container">
-      <PageHeader
+      <KitPageHeader
         :title="favorites.isAccount ? (selected?.name ?? 'Favorites') : 'Favorites'"
-        :meta="meta"
+        :description="held"
       >
         <template v-if="favorites.isAccount" #actions>
           <button type="button" class="button is-small" @click="openCreate">
@@ -206,12 +228,14 @@ async function deleteList() {
             v-if="selected && !selected.isDefault"
             type="button"
             class="button is-small is-danger is-outlined"
-            @click="deleteOpen = true"
+            :class="{ 'is-loading': deleting }"
+            :disabled="deleting"
+            @click="deleteList"
           >
             Delete
           </button>
         </template>
-      </PageHeader>
+      </KitPageHeader>
 
       <div
         v-if="favorites.isAccount && favorites.lists.length > 1"
@@ -245,31 +269,28 @@ async function deleteList() {
         </span>
       </p>
 
-      <LoadingSpinner v-if="loading && items.length === 0" />
+      <KitLoadingState v-if="loading && items.length === 0" class="page-loading" />
 
-      <EmptyState
+      <KitErrorState
+        v-else-if="loadError !== null"
+        title="Couldn't load your favorites"
+        :message="loadError"
+        @retry="load"
+      />
+
+      <KitEmptyState
         v-else-if="isEmpty"
-        icon="fa-regular fa-heart"
         :title="
           favorites.isAccount && !selected?.isDefault ? 'This list is empty.' : 'No favorites yet.'
         "
-        :hint="
+        :message="
           favorites.isAccount && !selected?.isDefault
             ? 'Add media to it from a media page\'s list menu.'
             : 'Click the heart on any thumbnail or media page to add it here.'
         "
-      />
-
-      <EmptyState
-        v-else-if="loadFailed"
-        icon="fa-solid fa-circle-exclamation"
-        title="Could not load favorites."
       >
-        <button type="button" class="button" @click="load">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-          <span>Retry</span>
-        </button>
-      </EmptyState>
+        <template #icon><font-awesome-icon icon="fa-regular fa-heart" /></template>
+      </KitEmptyState>
 
       <div v-else>
         <div class="media-grid">
@@ -288,47 +309,21 @@ async function deleteList() {
         />
       </div>
 
-      <AppDialog
+      <KitDialog
         :open="nameDialog !== null"
         :title="nameDialog === 'create' ? 'New list' : 'Rename the list'"
-        width="24rem"
-        @update:open="(open) => !open && (nameDialog = null)"
+        width="narrow"
+        submit-label="Save"
+        :busy="savingName"
+        @update:open="nameDialog = null"
+        @submit="saveName"
       >
         <div class="field">
           <label class="label" for="list-name">Name</label>
-          <input
-            id="list-name"
-            v-model="listName"
-            class="input"
-            maxlength="60"
-            @keyup.enter="saveName"
-          />
+          <input id="list-name" v-model="listName" class="input" maxlength="60" />
           <p v-if="nameError" class="help is-danger" role="alert">{{ nameError }}</p>
         </div>
-        <template #footer>
-          <button type="button" class="button" @click="nameDialog = null">Cancel</button>
-          <button
-            type="button"
-            class="button is-primary"
-            :disabled="listName.trim() === ''"
-            @click="saveName"
-          >
-            Save
-          </button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
-        v-model:open="deleteOpen"
-        :title="`Delete the list &quot;${selected?.name ?? ''}&quot;?`"
-        destructive
-      >
-        <p>The list goes; the media in it stays in the gallery.</p>
-        <template #footer>
-          <button type="button" class="button" @click="deleteOpen = false">Cancel</button>
-          <button type="button" class="button is-danger" @click="deleteList">Delete list</button>
-        </template>
-      </AppDialog>
+      </KitDialog>
     </div>
   </section>
 </template>

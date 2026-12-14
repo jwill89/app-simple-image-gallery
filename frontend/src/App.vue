@@ -2,13 +2,17 @@
 import { ref, onMounted, onUnmounted, useTemplateRef } from 'vue'
 import { START_LOCATION, useRouter } from 'vue-router'
 import { ConfigProvider, TooltipProvider } from 'reka-ui'
-import { KitConfirmHost, KitLightboxHost } from '@jwill89/shared-components-vue'
+import {
+  KitConfirmHost,
+  KitLightboxHost,
+  KitSkipLink,
+  KitToastHost,
+} from '@jwill89/shared-components-vue'
 import { cspNonce } from './csp'
 import { useGalleryStore } from './stores/gallery'
 import { useAuthStore } from './stores/auth'
 import AppNavbar from './components/AppNavbar.vue'
 import AppFooter from './components/AppFooter.vue'
-import ToastContainer from './components/ToastContainer.vue'
 import ErrorBoundary from './components/ErrorBoundary.vue'
 
 const store = useGalleryStore()
@@ -39,12 +43,6 @@ const stopFocusOnNav = useRouter().afterEach((to, from, failure) => {
   }
 })
 
-// The skip link's own jump would add #main-content to the address, which a reload
-// or a shared link would then carry; focusing <main> reaches the same place.
-function skipToMain() {
-  main.value?.focus()
-}
-
 onMounted(() => {
   void store.initialize()
   // Signed in from an earlier visit: who, and their lists and settings.
@@ -71,14 +69,14 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <!-- Every AppTooltip needs a TooltipProvider above it — without one the
+  <!-- Every KitTooltip needs a TooltipProvider above it — without one the
        injection throws during setup and takes the whole surrounding subtree
        down with it, silently. One provider at the root covers the app and
        shares the open/close delay across every tooltip. -->
   <ConfigProvider :nonce="nonce">
     <TooltipProvider :delay-duration="350" :skip-delay-duration="300">
       <div class="sticky-footer has-navbar-fixed-top" :style="{ paddingTop: navbarHeight + 'px' }">
-        <a class="skip-link" href="#main-content" @click.prevent="skipToMain">Skip to content</a>
+        <KitSkipLink>Skip to content</KitSkipLink>
         <AppNavbar />
         <main id="main-content" ref="main" tabindex="-1">
           <ErrorBoundary>
@@ -92,12 +90,11 @@ onUnmounted(() => {
           </ErrorBoundary>
         </main>
         <AppFooter />
-        <!-- The component kit's confirm dialog and lightbox, each drawn here for any page
-             that calls for one. Its toast host waits to take ToastContainer's place: both
-             are a landmark named "Notifications (F8)", and a page has one. -->
+        <!-- The component kit's confirm dialog, lightbox and toasts, each drawn here for
+             any page that calls for one. -->
         <KitConfirmHost />
         <KitLightboxHost />
-        <ToastContainer />
+        <KitToastHost />
       </div>
     </TooltipProvider>
   </ConfigProvider>

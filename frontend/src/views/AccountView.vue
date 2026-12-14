@@ -1,18 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { KitDialog, KitEmptyState, KitPageHeader, useToast } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
 import { useAuthStore } from '../stores/auth'
 import { useAccountStore } from '../stores/account'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import type { SavedSearch } from '../types'
-import PageHeader from '../components/PageHeader.vue'
 import SignInGate from '../components/SignInGate.vue'
 import TagMultiSelect from '../components/TagMultiSelect.vue'
-import AppDialog from '../components/AppDialog.vue'
-import EmptyState from '../components/EmptyState.vue'
 import AccountPasskeys from '../components/AccountPasskeys.vue'
 
 const api = useApi()
@@ -20,7 +17,7 @@ const router = useRouter()
 const auth = useAuthStore()
 const account = useAccountStore()
 const gallery = useGalleryStore()
-const toast = useToastStore()
+const toast = useToast()
 
 // ── Password ─────────────────────────────────────────────────────────
 const currentPassword = ref('')
@@ -47,7 +44,7 @@ async function changePassword() {
       password: newPassword.value,
     })
     currentPassword.value = newPassword.value = confirmPassword.value = ''
-    toast.success('Your password is changed. Your other sign-ins are signed out.', 5000, 'Password')
+    toast.success('Changed your password', 'Your other sign-ins are signed out.')
   } catch (e) {
     passwordError.value =
       getFieldError(e, 'password') || getErrorMessage(e, 'Could not change the password.')
@@ -77,7 +74,7 @@ async function onBlockedChange(ids: number[]) {
       }
     }
   } catch (e) {
-    toast.error(getErrorMessage(e, 'Could not change your blocked tags.'), 6000, 'Blocked tags')
+    toast.error("Couldn't change your blocked tags", getErrorMessage(e))
   }
 }
 
@@ -104,16 +101,16 @@ async function finishRename() {
   try {
     await account.renameSearch(id, name)
   } catch (e) {
-    toast.error(getErrorMessage(e, 'Could not rename the search.'), 6000, 'Saved searches')
+    toast.error("Couldn't rename the search", getErrorMessage(e))
   }
 }
 
 async function deleteSearch(search: SavedSearch) {
   try {
     await account.deleteSearch(search.searchId)
-    toast.success(`Deleted the saved search "${search.name}".`, 4000, 'Saved searches')
+    toast.success(`Deleted the saved search "${search.name}"`)
   } catch (e) {
-    toast.error(getErrorMessage(e, 'Could not delete the search.'), 6000, 'Saved searches')
+    toast.error("Couldn't delete the search", getErrorMessage(e))
   }
 }
 
@@ -123,13 +120,23 @@ const deletePassword = ref('')
 const deleteError = ref('')
 const deleting = ref(false)
 
+function askDelete() {
+  deletePassword.value = ''
+  deleteError.value = ''
+  deleteOpen.value = true
+}
+
 async function deleteAccount() {
+  if (deletePassword.value === '') {
+    deleteError.value = 'Enter your password.'
+    return
+  }
   deleting.value = true
   deleteError.value = ''
   try {
     await api.del(endpoints.account.self, { password: deletePassword.value })
     deleteOpen.value = false
-    toast.success('Your account is deleted.', 5000, 'Account')
+    toast.success('Deleted your account')
     // The server signed this browser out with it.
     auth.sessionEnded()
     void router.push('/')
@@ -145,9 +152,9 @@ async function deleteAccount() {
   <section class="section">
     <div class="container account-page">
       <SignInGate>
-        <PageHeader
+        <KitPageHeader
           :title="auth.user?.username ?? 'Account'"
-          :meta="auth.isAdmin ? 'Admin account' : 'Account'"
+          :description="auth.isAdmin ? 'Admin account' : 'Account'"
         />
 
         <div class="box">
@@ -165,12 +172,13 @@ async function deleteAccount() {
 
         <div class="box">
           <h2 class="title is-5">Saved searches</h2>
-          <EmptyState
+          <KitEmptyState
             v-if="account.searches.length === 0"
-            icon="fa-regular fa-bookmark"
             title="No saved searches yet."
-            hint="Search by tags, then choose Save this search from the bookmark menu."
-          />
+            message="Search by tags, then choose Save this search from the bookmark menu."
+          >
+            <template #icon><font-awesome-icon icon="fa-regular fa-bookmark" /></template>
+          </KitEmptyState>
           <ul v-else class="saved-searches">
             <li v-for="search in account.searches" :key="search.searchId">
               <template v-if="renaming === search.searchId">
@@ -275,36 +283,33 @@ async function deleteAccount() {
               Deletes your account with its lists, blocked tags, saved searches and passkeys. The
               media stays in the gallery.
             </p>
-            <button type="button" class="button is-danger is-outlined" @click="deleteOpen = true">
+            <button type="button" class="button is-danger is-outlined" @click="askDelete">
               Delete my account
             </button>
           </template>
         </div>
 
-        <AppDialog v-model:open="deleteOpen" title="Delete your account?" destructive>
-          <p class="mb-3">This can't be undone. Enter your password to confirm.</p>
-          <input
-            v-model="deletePassword"
-            class="input"
-            type="password"
-            autocomplete="current-password"
-            aria-label="Password"
-            @keyup.enter="deleteAccount"
-          />
-          <p v-if="deleteError" class="help is-danger" role="alert">{{ deleteError }}</p>
-          <template #footer>
-            <button type="button" class="button" @click="deleteOpen = false">Cancel</button>
-            <button
-              type="button"
-              class="button is-danger"
-              :class="{ 'is-loading': deleting }"
-              :disabled="deletePassword === ''"
-              @click="deleteAccount"
-            >
-              Delete account
-            </button>
-          </template>
-        </AppDialog>
+        <KitDialog
+          v-model:open="deleteOpen"
+          title="Delete your account?"
+          description="Your lists, blocked tags, saved searches and passkeys go with it. It can't be undone. Enter your password to confirm."
+          alert
+          danger
+          submit-label="Delete account"
+          :busy="deleting"
+          @submit="deleteAccount"
+        >
+          <div>
+            <input
+              v-model="deletePassword"
+              class="input"
+              type="password"
+              autocomplete="current-password"
+              aria-label="Password"
+            />
+            <p v-if="deleteError" class="help is-danger" role="alert">{{ deleteError }}</p>
+          </div>
+        </KitDialog>
       </SignInGate>
     </div>
   </section>

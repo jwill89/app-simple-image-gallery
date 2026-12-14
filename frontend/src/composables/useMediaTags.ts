@@ -1,22 +1,23 @@
 import { ref } from 'vue'
+import { useToast } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage } from './useApi'
-import { useToastStore } from '../stores/toast'
 import { useGalleryStore } from '../stores/gallery'
 import { endpoints } from '../api/endpoints'
 import type { Tag, MediaItem, MediaWithTags } from '../types'
 
 export function useMediaTags() {
   const api = useApi()
-  const toastStore = useToastStore()
+  const toast = useToast()
   const store = useGalleryStore()
   const tags = ref<Tag[]>([])
   const mediaItem = ref<MediaItem | null>(null)
   const loading = ref(false)
-  const loadFailed = ref(false)
+  /** Why the last load failed; null when it didn't. */
+  const loadError = ref<string | null>(null)
 
   async function fetchMediaAndTags(mediaId: number) {
     loading.value = true
-    loadFailed.value = false
+    loadError.value = null
 
     try {
       // The item and its tags in one request.
@@ -31,8 +32,7 @@ export function useMediaTags() {
         tags.value = []
       }
     } catch (e) {
-      toastStore.error(getErrorMessage(e, 'Failed to load media'))
-      loadFailed.value = true
+      loadError.value = getErrorMessage(e)
     } finally {
       loading.value = false
     }
@@ -45,7 +45,7 @@ export function useMediaTags() {
       // What it implies came along: remembered, so chips can name them.
       store.rememberTags(tags.value)
     } catch (e) {
-      toastStore.error(getErrorMessage(e, 'Failed to add tags'))
+      toast.error("Couldn't add the tags", getErrorMessage(e))
     }
   }
 
@@ -54,9 +54,9 @@ export function useMediaTags() {
       const updatedTags = await api.del<Tag[]>(endpoints.media.removeTag(mediaId, tagId))
       tags.value = updatedTags ?? []
     } catch (e) {
-      toastStore.error(getErrorMessage(e, 'Failed to remove tag'))
+      toast.error("Couldn't remove the tag", getErrorMessage(e))
     }
   }
 
-  return { tags, mediaItem, loading, loadFailed, fetchMediaAndTags, addTags, removeTag }
+  return { tags, mediaItem, loading, loadError, fetchMediaAndTags, addTags, removeTag }
 }

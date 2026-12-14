@@ -4,8 +4,9 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import router from './router'
+import { useToast } from '@jwill89/shared-components-vue'
 import App from './App.vue'
-import { useToastStore } from './stores/toast'
+import { getErrorMessage } from './composables/useApi'
 import './fontawesome' // the icon register (adds every icon the gallery uses to the library)
 
 import '@jwill89/shared-components-vue/style.css'
@@ -19,18 +20,12 @@ app.use(pinia)
 app.use(router)
 app.component('FontAwesomeIcon', FontAwesomeIcon)
 
-// Global error handler — logs and shows toast notification to user
+// What no page caught: logged, and shown as a toast.
 app.config.errorHandler = (err, _instance, info) => {
   console.error('Unhandled error:', err)
   console.error('Info:', info)
 
-  try {
-    const toastStore = useToastStore()
-    const message = err instanceof Error ? err.message : 'An unexpected error occurred'
-    toastStore.error(message)
-  } catch {
-    // Fallback if toast store isn't available yet
-  }
+  useToast().error('Something went wrong', getErrorMessage(err, 'An unexpected error occurred.'))
 }
 
 app.mount('#app')

@@ -134,15 +134,15 @@ SaaS. Key features:
 │   │   ├── csp.ts             # The page's Content-Security-Policy nonce (Turnstile's script, Reka's styles)
 │   │   ├── router/index.ts    # Routes (lazy-loaded views)
 │   │   ├── stores/            # Pinia: gallery (tags/categories/totals/blur), auth, account
-│   │   │                      #   (blocked tags, saved searches), favorites (+ lists), toast
+│   │   │                      #   (blocked tags, saved searches), favorites (+ lists)
 │   │   ├── composables/       # useApi (fetch wrapper, problem details), useGalleryData, useMediaTags, usePrefetch,
 │   │   │                      #   useTurnstile (loads Cloudflare's script)
-│   │   ├── components/        # Reusable UI (GalleryCard, TagBadge, TagMultiSelect, ThemeMenu, modals…)
+│   │   ├── components/        # Reusable UI (GalleryCard, TagBadge, TagMultiSelect, ThemeMenu, AppLightbox…)
 │   │   ├── views/             # Route-level pages, PrivacyView and AccessibilityView among them
 │   │   ├── constants/         # categories.ts (color → CSS class helpers), uploads.ts (upload batching), paging.ts,
 │   │   │                      #   thumbnails.ts (thumbnail URLs + the prefetch message, shared with the worker)
 │   │   ├── sw/                # The service worker: sw.ts (events) + cache.ts (caching, prefetch); built to /sw.js
-│   │   ├── __tests__/         # Vitest specs (*.spec.ts): useApi, endpoints, stores, theme, storage, toast, …
+│   │   ├── __tests__/         # Vitest specs (*.spec.ts): useApi, endpoints, stores, theme, storage, …
 │   │   ├── layers.css         # The cascade's layers: base (Bulma, Font Awesome, style.css), then kit
 │   │   ├── tokens.css         # The palette: every color token, light and dark
 │   │   ├── kit-theme.css      # The component kit's tokens, each set from one of the gallery's
@@ -536,9 +536,7 @@ Keep these invariants when editing auth or routes:
   the server at start-up (`GET /auth/session`: the page can't read the session cookie);
   `account` its blocked tags and saved searches. `favorites` is the heart: this
   browser's ids in `localStorage` while signed out, the account's default list (and its other
-  `lists`) while signed in; `signedIn()` moves the browser's into the account. `toast` drives
-  `ToastContainer`; a toast's timer pauses while the pointer or focus is in the toast region, and
-  one carrying an action (Undo) stays until it is used or dismissed.
+  `lists`) while signed in; `signedIn()` moves the browser's into the account.
 - **Color scheme**: `theme.ts` is the one module that sets it. The reader picks Match device, Light
   or Dark in the navbar's `ThemeMenu`; the pick is kept in `localStorage` (`theme`) and applied as
   `data-theme="light|dark"` on `<html>`, or no attribute to follow the device. `main.ts` imports
@@ -547,7 +545,7 @@ Keep these invariants when editing auth or routes:
   style has a `prefers-color-scheme` query of its own. Vite's minifier lowers `light-dark()` to
   variables switched on `:root`, so in the built app an element's own `color-scheme` doesn't change
   its tokens: a surface dark in both schemes needs a token of its own (`--fav-on-scrim`).
-- **Structure**: every page starts with a skip link to `<main id="main-content" tabindex="-1">`,
+- **Structure**: every page starts with the kit's skip link (`KitSkipLink`) to `<main id="main-content" tabindex="-1">`,
   and a navigation to another route moves focus to `main` (App.vue). The title is the page's
   `meta.title`, then `Gallery`. The navbar marks the current page with `aria-current="page"`,
   underlined as well as lit.
@@ -568,17 +566,9 @@ Keep these invariants when editing auth or routes:
   `useTagSearch` for a plain input), and a chip or a breadcrumb looks its tag up with
   `tagById`/`tagByName` after `loadTagsById`/`loadTagsByName`, in batches of 100. The Tags page
   pages, filters and sorts on the server (`GET /tags?include=counts&limit&offset…`).
-- **Feedback**: a *toast* is the `toast` store → `ToastContainer`, and an *alert* is `AppAlert` (a failure inside the dialog that caused it, a warning on one section of a page). The shared rule that wording fitting either is a toast, said once, came from here: a dialog showed a green banner while an identical toast slid in beside it. Bulma's `.notification` is intentionally left unstyled so ad-hoc banners cannot creep back. Field validation sits beside its input on `.help.is-danger`.
-- **Keep alerts and toasts looking unalike.** They must be tellable apart at a glance, since only
-  one of them disappears by itself. A toast is an object *above* the page: neutral `--surface-1`,
-  drop shadow, 3px severity stripe, close button. An alert is *in* the page: flat, no shadow, no
-  border, no stripe, washed with `--<severity>-soft`. Severity rides the wash and the icon, never
-  the words, so alert text stays on `--text-1`.
-- **The toast viewport is fixed bottom-right at `z-index: 64`** — above dialogs (60/61), below the
-  lightbox (70/71). It sets `pointer-events: none` with `pointer-events: auto` on each toast:
-  Reka's modal Dialog puts `pointer-events: none` on `<body>` while open, which otherwise leaves
-  Dismiss and Undo dead on any toast raised from inside a dialog, and without the `none` on the
-  viewport its mostly-empty rectangle would swallow clicks meant for the page behind it.
+- **Feedback**: a *toast* is the kit's `useToast()`, which works outside a component too (the global error handler, a store), and an *alert* is `KitAlert` (a warning on one section of a page, the upload's summary). A toast's title says what happened, with no period ("Couldn't rename the list"), and its detail is the server's own message (`getErrorMessage(e)`) or what to do next; its tone sets how long it stays, and one with an action (Undo) stays until it is used or dismissed. The shared rule that wording fitting either is a toast, said once, came from here: a dialog showed a green banner while an identical toast slid in beside it. Bulma's `.notification` is intentionally left unstyled so ad-hoc banners cannot creep back. Field validation sits beside its input on `.help.is-danger`.
+- **A page that loads its data has four states**: `KitLoadingState` with `class="page-loading"` (in `layout.css`: the spinner comes in late, so a quick load shows none), `KitErrorState` with the server's message and a retry, `KitEmptyState`, and the data. A failed load says so there and raises no toast; the failed state comes before the empty one, or a failed load reads as "nothing here". A view keeps the reason in `loadError`, null when the load went well.
+- **What sits over what:** dialogs 50 (an alert dialog 51), the app's own menus and the tag picker's list 62, toasts 60, the kit's tooltips 70, the lightbox 70/71, over the navbar's 30. The toasts sit at the top right, the navbar's height down (`--kit-toast-inset-top`), so they cover the buttons of a page that has its own there: the media page gives a run of tag removals one toast with one Undo, since each would stay until dismissed and a stack of them would cover the tags.
 - **API calls** go through `composables/useApi.ts` (`get/post/put/patch/del/upload`), using paths from
   `api/endpoints.ts`. The browser sends the session cookie with each request; `useApi` keeps no
   token. It reads every failure's problem details into a structured `ApiError` (`status`, `code`
@@ -625,21 +615,20 @@ Keep these invariants when editing auth or routes:
   `tag--<hue>` / `tag-text--<hue>`; keep its `VALID_COLORS` in sync with
   `TagCategory::COLORS` (backend).
 - **The cascade** is in layers (`layers.css`, the first stylesheet `main.ts` imports): `base` holds Bulma, Font Awesome's stylesheet and `style.css`, `kit` the component kit's styles over them, and what is in neither beats both: components' scoped styles, `layout.css` and the tokens. `style.css` shares Bulma's layer because Bulma's heavier selectors win some of the contests between them (a table's stripes, the corners of joined buttons, a tag's size in a list) and the screens are drawn with that result; moved out of the layer, it would win them all. A scoped rule now always beats Bulma and `style.css`, however light its selector, so one that must still lose to them is written in `@layer base` (`AccountView`'s width). Layers turn `!important` around: the base layer's beats everything.
-- **The component kit** (`@jwill89/shared-components-vue`) is installed from a release's file by URL, so a later release is taken by installing its file. It draws no color of its own: `kit-theme.css` sets each of its color tokens from one of `tokens.css`'s, `kitTheme.spec.ts` fails on one left out, misspelled or not from the palette, and `contrast.spec.ts` measures every pair the kit names. `App.vue` mounts its confirm and lightbox hosts once. Its toast host takes `ToastContainer`'s place when the toasts move, never a place beside it: each is a landmark named "Notifications (F8)", and axe refuses two. It pins Reka UI to one version, and `package.json` holds the gallery to the same one (§10).
-- **Interactive primitives** come from [Reka UI](https://reka-ui.com). Wrappers live in
-  `components/`: `AppDialog` (all modals; pass `destructive` for irreversible actions and it swaps
-  to `AlertDialog`), `AppMenu`/`AppMenuItem`, `AppTooltip`, `AppLightbox`, plus `TagMultiSelect`
-  (Combobox), `PaginationBar` (Pagination), `ToastContainer` (Toast) and the navbar's `Toolbar` +
-  `Toggle`. Don't hand-roll a modal, menu or listbox — the hand-rolled ones had no focus trap, no
-  Escape handling and no `aria-modal`.
-- **⚠ Scoped styles cannot reach portalled content.** Reka renders Combobox, DropdownMenu, Tooltip
-  and Toast content through a Teleport, and Vue has no element on this side of that boundary to
+- **Bulma's reset reaches into the kit** where the kit counts on the browser's own styles, since a layer beats only what another layer sets: `style.css` gives `h1` and `h2` their bold back, and lets an `svg`'s own size stand. A kit component that draws wrong here but not on the kit's own site is most likely this; the two rules go with Bulma.
+- **The component kit** (`@jwill89/shared-components-vue`) is installed from a release's file by URL, so a later release is taken by installing its file. It draws no color of its own: `kit-theme.css` sets each of its color tokens from one of `tokens.css`'s, `kitTheme.spec.ts` fails on one left out, misspelled or not from the palette, and `contrast.spec.ts` measures every pair the kit names. `App.vue` mounts its toast, confirm and lightbox hosts once: a second toast host would be a second landmark named "Notifications (F8)", which axe refuses. It pins Reka UI to one version, and `package.json` holds the gallery to the same one (§10).
+- **Interactive primitives** come from the kit first, then from [Reka UI](https://reka-ui.com), never hand-rolled: the hand-rolled modals, menus and listboxes had no focus trap, no Escape handling and no `aria-modal`.
+  - A dialog is `KitDialog`. One with fields takes a `submit-label`, which makes its body a form (Enter sends it) and its footer Cancel and that button; a button isn't grayed out while the form is incomplete, and pressing it says what is missing. One that destroys something adds `alert` and `danger`.
+  - A destructive question with no fields is `await confirm({ title, message, confirmLabel, danger: true })`. It closes on the answer, so the button that asked shows the work under way.
+  - An icon-only button's tip is `KitTooltip`, and the button keeps its own `aria-label`.
+  - Not moved to the kit yet (`plans/kit-rollout.md`, step 7), on Reka in `components/`: `AppMenu`/`AppMenuItem`, `AppLightbox`, `TagMultiSelect` (Combobox), `PaginationBar` (Pagination) and the navbar's `Toolbar` + `Toggle`.
+- **⚠ Scoped styles cannot reach portalled content.** Reka renders Combobox and DropdownMenu
+  content through a Teleport, and Vue has no element on this side of that boundary to
   stamp the `data-v-*` scope id onto — so every rule in a `<style scoped>` block silently fails to
   match and the surface renders transparent, unbordered and `z-index: auto`. It looks exactly like
   a z-index bug. **Styles for portalled surfaces go in `style.css`** (see the "Portalled overlay
   surfaces" section there). Dialog is the exception: its parts do carry the scope id.
-- **Shared UI**: `PageHeader` (title + breadcrumb + meta + actions — use it in every view so page
-  titles stop drifting between sizes), `EmptyState`, `StatRow`, `TagCategoryLegend`.
+- **Shared UI**: `KitPageHeader` on every page with a title (its `description` holds the count or the page's one line of explanation, `#actions` its buttons, and `crumbs` the page it sits under, only where that is a real page: Tags over its categories, import rules and implications, Media over a search), `StatRow`, `TagCategoryLegend`.
 - **Thumbnails**: derive from `fileName` by stripping the extension →
   `/media/thumbs/<base>.webp` (1x) and `/media/thumbs/<base>@2x.webp` (2x, used in `srcset`).
   `thumbnailUrl()` in `constants/thumbnails.ts` builds them; the cards, the prefetch and the

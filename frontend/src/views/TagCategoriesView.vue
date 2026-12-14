@@ -1,27 +1,30 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import {
+  KitDialog,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+  KitTooltip,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import { endpoints } from '../api/endpoints'
 import type { TagCategory } from '../types'
 import { colorToTagClass, VALID_COLORS } from '../constants/categories'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import EmptyState from '../components/EmptyState.vue'
-import PageHeader from '../components/PageHeader.vue'
-import AppDialog from '../components/AppDialog.vue'
-import AppTooltip from '../components/AppTooltip.vue'
 import { useAuthStore } from '../stores/auth'
 
 const api = useApi()
 const store = useGalleryStore()
-const toastStore = useToastStore()
+const toast = useToast()
 
 const auth = useAuthStore()
 // Editing is an admin's.
 const authenticated = computed(() => auth.isAdmin)
 const loading = ref(false)
-const loadFailed = ref(false)
+const loadError = ref<string | null>(null)
 const categories = ref<TagCategory[]>([])
 
 // Modal state
@@ -36,19 +39,16 @@ const formHelp = ref('')
 const formHelpClass = ref('')
 const formLoading = ref(false)
 
-// Delete modal
-const showDeleteModal = ref(false)
-const deleteTarget = ref<TagCategory | null>(null)
-const deleteLoading = ref(false)
+/** The category whose removal is under way. */
+const deleting = ref<number | null>(null)
 
 async function loadCategories() {
   loading.value = true
-  loadFailed.value = false
+  loadError.value = null
   try {
     categories.value = (await api.get<TagCategory[]>(endpoints.tagCategories.list)) ?? []
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Failed to load categories.'))
-    loadFailed.value = true
+    loadError.value = getErrorMessage(e)
   } finally {
     loading.value = false
   }
@@ -79,10 +79,6 @@ function openEditModal(cat: TagCategory) {
   showModal.value = true
 }
 
-function closeModal() {
-  showModal.value = false
-}
-
 async function submitForm() {
   if (!formName.value.trim()) {
     formHelp.value = 'Category name is required.'
@@ -105,9 +101,9 @@ async function submitForm() {
       await api.post<TagCategory>(endpoints.tagCategories.list, payload)
     }
     await loadCategories()
-    closeModal()
+    showModal.value = false
     void store.refreshTags()
-    toastStore.success(formMode.value === 'edit' ? 'Category updated.' : 'Category created.')
+    toast.success(formMode.value === 'edit' ? 'Updated the category' : 'Created the category')
   } catch (e) {
     formHelp.value = getErrorMessage(e, 'Error saving category.')
     formHelpClass.value = 'is-danger'
@@ -116,27 +112,26 @@ async function submitForm() {
   }
 }
 
-function openDeleteConfirm(cat: TagCategory) {
-  deleteTarget.value = cat
-  showDeleteModal.value = true
-}
-
-async function confirmDelete() {
-  if (!deleteTarget.value) {
+async function deleteCategory(cat: TagCategory) {
+  const sure = await confirm({
+    title: `Delete the category "${cat.categoryName}"?`,
+    message: "It can be deleted only when no tags are in it. It can't be undone.",
+    confirmLabel: 'Delete',
+    danger: true,
+  })
+  if (!sure) {
     return
   }
-  deleteLoading.value = true
+  deleting.value = cat.categoryId
   try {
-    await api.del(endpoints.tagCategories.byId(deleteTarget.value.categoryId))
+    await api.del(endpoints.tagCategories.byId(cat.categoryId))
     await loadCategories()
-    showDeleteModal.value = false
     void store.refreshTags()
-    toastStore.success('Category deleted.')
+    toast.success(`Deleted the category "${cat.categoryName}"`)
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Could not delete category.'))
-    showDeleteModal.value = false
+    toast.error("Couldn't delete the category", getErrorMessage(e))
   } finally {
-    deleteLoading.value = false
+    deleting.value = null
   }
 }
 
@@ -146,33 +141,28 @@ onMounted(loadCategories)
 <template>
   <section class="section">
     <div class="container is-wide">
-      <LoadingSpinner v-if="loading" />
+      <KitLoadingState v-if="loading" class="page-loading" />
 
-      <EmptyState
-        v-else-if="loadFailed"
-        icon="fa-solid fa-palette"
-        title="Could not load categories."
-      >
-        <button type="button" class="button" @click="loadCategories">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-          <span>Retry</span>
-        </button>
-      </EmptyState>
+      <KitErrorState
+        v-else-if="loadError !== null"
+        title="Couldn't load the categories"
+        :message="loadError"
+        @retry="loadCategories"
+      />
 
       <template v-else>
-        <PageHeader title="Tag Categories">
+        <KitPageHeader
+          title="Tag Categories"
+          :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
+          description="Manage the tag categories used throughout the gallery. Each category has a display color, which is how tags are color-coded everywhere they appear."
+        >
           <template v-if="authenticated" #actions>
             <button type="button" class="button is-primary" @click="openNewModal">
               <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
               <span>New Category</span>
             </button>
           </template>
-        </PageHeader>
-
-        <p class="mb-5 has-text-grey">
-          Manage the tag categories used throughout the gallery. Each category has a display color,
-          which is how tags are color-coded everywhere they appear.
-        </p>
+        </KitPageHeader>
 
         <!-- Categories Table -->
         <div class="table-container">
@@ -198,7 +188,7 @@ onMounted(loadCategories)
                 <td>{{ cat.description }}</td>
                 <td v-if="authenticated" class="has-text-right">
                   <div class="buttons are-small is-right">
-                    <AppTooltip label="Edit category">
+                    <KitTooltip text="Edit category">
                       <button
                         type="button"
                         class="button"
@@ -207,17 +197,19 @@ onMounted(loadCategories)
                       >
                         <span class="icon"><font-awesome-icon icon="fa-solid fa-pen" /></span>
                       </button>
-                    </AppTooltip>
-                    <AppTooltip label="Delete category">
+                    </KitTooltip>
+                    <KitTooltip text="Delete category">
                       <button
                         type="button"
                         class="button is-danger"
+                        :class="{ 'is-loading': deleting === cat.categoryId }"
+                        :disabled="deleting === cat.categoryId"
                         aria-label="Delete category"
-                        @click="openDeleteConfirm(cat)"
+                        @click="deleteCategory(cat)"
                       >
                         <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
                       </button>
-                    </AppTooltip>
+                    </KitTooltip>
                   </div>
                 </td>
               </tr>
@@ -231,10 +223,12 @@ onMounted(loadCategories)
         </div>
       </template>
 
-      <AppDialog
-        :open="showModal"
+      <KitDialog
+        v-model:open="showModal"
         :title="formMode === 'edit' ? 'Edit Category' : 'New Category'"
-        @update:open="!$event && closeModal()"
+        :submit-label="formMode === 'edit' ? 'Save Changes' : 'Create Category'"
+        :busy="formLoading"
+        @submit="submitForm"
       >
         <div class="field">
           <label class="label" for="category-name">Category Name</label>
@@ -245,7 +239,6 @@ onMounted(loadCategories)
               class="input"
               type="text"
               placeholder="e.g. Artist"
-              @keyup.enter="submitForm"
             />
           </div>
         </div>
@@ -292,7 +285,6 @@ onMounted(loadCategories)
               class="input"
               type="number"
               min="0"
-              @keyup.enter="submitForm"
             />
           </div>
           <p class="help">
@@ -302,49 +294,7 @@ onMounted(loadCategories)
         <p v-if="formHelp" class="help" :class="formHelpClass">
           {{ formHelp }}
         </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-primary"
-            :class="{ 'is-loading': formLoading }"
-            @click="submitForm"
-          >
-            {{ formMode === 'edit' ? 'Save Changes' : 'Create Category' }}
-          </button>
-          <button type="button" class="button is-ghost" @click="closeModal">Cancel</button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
-        :open="showDeleteModal"
-        title="Delete Category"
-        destructive
-        @update:open="showDeleteModal = $event"
-      >
-        <p>
-          Are you sure you want to delete the
-          <strong>{{ deleteTarget?.categoryName }}</strong> category?
-        </p>
-        <p class="has-text-danger mt-2">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-triangle-exclamation" /></span>
-          This will only work if no tags are assigned to this category.
-        </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-danger"
-            :class="{ 'is-loading': deleteLoading }"
-            @click="confirmDelete"
-          >
-            Delete
-          </button>
-          <button type="button" class="button is-ghost" @click="showDeleteModal = false">
-            Cancel
-          </button>
-        </template>
-      </AppDialog>
+      </KitDialog>
     </div>
   </section>
 </template>

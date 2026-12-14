@@ -1,18 +1,16 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { KitAlert, KitPageHeader, useToast } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import { endpoints } from '../api/endpoints'
 import { UPLOAD_LIMITS, planUploadBatches } from '../constants/uploads'
 import type { TagImportStatus, UploadSummary } from '../types'
-import AppAlert from '../components/AppAlert.vue'
-import PageHeader from '../components/PageHeader.vue'
 import SignInGate from '../components/SignInGate.vue'
 
 const api = useApi()
 const store = useGalleryStore()
-const toastStore = useToastStore()
+const toast = useToast()
 
 // Upload state
 const fetchTags = ref(false)
@@ -55,6 +53,11 @@ const lastUploadResults = ref<UploadResult[]>([])
 const fetchingTags = ref(false)
 /** Which upload is the latest; a poll for an earlier one leaves the summary alone. */
 let uploadRun = 0
+
+/** "1 file", "3 files". */
+function fileCount(n: number): string {
+  return `${n.toLocaleString()} file${n === 1 ? '' : 's'}`
+}
 
 const maxFileSizeLabel = `${UPLOAD_LIMITS.bytesPerFile / (1024 * 1024)} MB`
 
@@ -121,9 +124,11 @@ const uploadSummary = computed(() => {
     parts.push(`${counts.error} failed`)
   }
   let message = `${parts.join(', ')}.`
-  // Uploaded, but without the tags asked for: the toasts that said so have gone.
+  // Uploaded, but without the tags asked for. The reason (a Ray ID, a setting) is
+  // to act on, so it stays here once the toast that gave it has gone.
   if (counts.tagsFailed > 0) {
-    message += ` Danbooru tags could not be fetched for ${counts.tagsFailed} of them.`
+    const reason = lastUploadResults.value.find((r) => r.tagsError)?.tagsError ?? ''
+    message += ` Danbooru tags could not be fetched for ${counts.tagsFailed} of them. ${reason}`
   }
   if (counts.noPost > 0) {
     message += ` ${counts.noPost} ${counts.noPost === 1 ? 'has' : 'have'} no post on Danbooru.`
@@ -133,15 +138,15 @@ const uploadSummary = computed(() => {
   }
 
   if (counts.error > 0) {
-    return { severity: 'danger' as const, title: 'Upload finished with errors', message }
+    return { tone: 'error' as const, title: 'Upload finished with errors', message }
   }
   if (counts.tagsFailed > 0) {
-    return { severity: 'warning' as const, title: 'Uploaded without some tags', message }
+    return { tone: 'warning' as const, title: 'Uploaded without some tags', message }
   }
   if (counts.duplicate > 0) {
-    return { severity: 'warning' as const, title: 'Upload complete', message }
+    return { tone: 'warning' as const, title: 'Upload complete', message }
   }
-  return { severity: 'success' as const, title: 'Upload complete', message }
+  return { tone: 'success' as const, title: 'Upload complete', message }
 })
 
 const hasFiles = computed(() => selectedFiles.value.length > 0)
@@ -243,11 +248,7 @@ function addFiles(fileList: FileList | File[]) {
   }
 
   if (invalid.length > 0) {
-    toastStore.warning(
-      `${invalid.length} file(s) were skipped because their file type is not supported.`,
-      5000,
-      'Unsupported Files',
-    )
+    toast.warning(`Skipped ${fileCount(invalid.length)}`, 'The file type is not supported.')
   }
 }
 
@@ -382,33 +383,21 @@ async function uploadFiles() {
     uploadResults.value = keep.map((k) => k.result)
 
     if (uploaded > 0) {
-      let msg = `${uploaded} file(s) uploaded successfully.`
-      if (queued.length > 0) {
-        msg += ' Fetching their Danbooru tags…'
-      }
-      toastStore.success(msg, 4000, 'Upload Complete')
+      toast.success(
+        `Uploaded ${fileCount(uploaded)}`,
+        queued.length > 0 ? 'Fetching Danbooru tags…' : undefined,
+      )
     }
     if (tagErrors.length > 0) {
-      // Stays until dismissed: the files are in, so nothing else says their
-      // tags are missing, and the reason (a Ray ID, a setting) is to act on.
-      toastStore.warning(
-        `Danbooru tags could not be fetched for ${tagErrors.length} file(s). ${tagErrors[0]}`,
-        0,
-        'Tags Not Fetched',
-      )
+      toast.warning(`Couldn't fetch tags for ${fileCount(tagErrors.length)}`, tagErrors[0])
     }
     if (duplicates > 0) {
-      toastStore.warning(
-        `${duplicates} file(s) were skipped because they already exist in the gallery.`,
-        5000,
-        'Duplicates Skipped',
-      )
+      toast.warning(`Skipped ${fileCount(duplicates)}`, 'Already in the gallery.')
     }
     if (failed > 0) {
-      toastStore.error(
-        `${failed} file(s) could not be uploaded. ${requestError ?? 'Check the results below for details.'}`,
-        8000,
-        'Upload Failed',
+      toast.error(
+        `Couldn't upload ${fileCount(failed)}`,
+        requestError ?? 'The list says why for each.',
       )
     }
     if (uploaded > 0) {
@@ -497,34 +486,24 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
 
   if (applied.length > 0) {
     const tags = applied.reduce((sum, s) => sum + s.tagsApplied, 0)
-    toastStore.success(
-      `${tags} Danbooru tags applied to ${applied.length} file(s).`,
-      4000,
-      'Tags Applied',
+    toast.success(
+      `Applied ${tags.toLocaleString()} Danbooru tag${tags === 1 ? '' : 's'}`,
+      `To ${fileCount(applied.length)}.`,
     )
   }
   if (failed.length > 0) {
-    // Stays until dismissed: the files are in, so nothing else says their
-    // tags are missing, and the reason (a Ray ID, a setting) is to act on.
-    const reason = failed[0]?.error ?? 'The Danbooru lookup failed.'
-    toastStore.warning(
-      `Danbooru tags could not be fetched for ${failed.length} file(s). ${reason}`,
-      0,
-      'Tags Not Fetched',
+    toast.warning(
+      `Couldn't fetch tags for ${fileCount(failed.length)}`,
+      failed[0]?.error ?? 'The Danbooru lookup failed.',
     )
   }
   if (notFound > 0) {
-    toastStore.info(
-      `Danbooru has no post for ${notFound} file(s), so they were uploaded without tags.`,
-      6000,
-      'No Tags Found',
-    )
+    toast.info(`No Danbooru post for ${fileCount(notFound)}`, 'Uploaded without tags.')
   }
   if (stillWaiting > 0) {
-    toastStore.info(
-      `Danbooru tags are still being fetched for ${stillWaiting} file(s); they will show on each file's page once done.`,
-      6000,
-      'Tags Still Fetching',
+    toast.info(
+      `Still fetching tags for ${fileCount(stillWaiting)}`,
+      "They will show on each file's page once done.",
     )
   }
 }
@@ -534,9 +513,9 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
   <section class="section">
     <div class="container">
       <SignInGate admin>
-        <PageHeader
+        <KitPageHeader
           title="Upload"
-          :meta="`${store.totalMedia.toLocaleString()} items in gallery`"
+          :description="`${store.totalMedia.toLocaleString()} items in gallery`"
         />
 
         <!-- Drop Zone -->
@@ -683,14 +662,15 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
           </div>
         </div>
 
-        <AppAlert
+        <KitAlert
           v-if="uploadSummary"
-          :severity="uploadSummary.severity"
+          :tone="uploadSummary.tone"
           :title="uploadSummary.title"
+          live
           class="mt-5"
         >
           {{ uploadSummary.message }}
-        </AppAlert>
+        </KitAlert>
       </SignInGate>
     </div>
   </section>

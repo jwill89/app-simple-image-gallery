@@ -67,36 +67,6 @@ p a:not(.button, .tag) {
   text-underline-offset: 2px;
 }
 
-/* The first stop for Tab on every page: hidden above the viewport until it
-   has focus, then over the navbar. */
-.skip-link {
-  position: fixed;
-  top: var(--sp-2);
-  left: var(--sp-2);
-  z-index: 100;
-  padding: var(--sp-2) var(--sp-3);
-  background-color: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  color: var(--text-1);
-  font-size: var(--t-md);
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  transform: translateY(calc(-100% - var(--sp-4)));
-}
-
-/* The shadow comes with focus, or it would show below the top edge while the
-   link waits out of sight. */
-.skip-link:focus {
-  box-shadow: var(--shadow-2);
-  transform: none;
-}
-
-.skip-link:hover {
-  color: var(--text-1);
-}
-
 hr {
   background-color: var(--border);
   height: 1px;
@@ -165,6 +135,24 @@ hr {
    A bare .title is the page-title size, so a view needn't pick
    between .title and .title.is-4.
    ═══════════════════════════════════════════════════════════ */
+
+/* The kit leaves its page and dialog titles to the browser's bold, which Bulma's
+   reset takes away. */
+h1,
+h2 {
+  font-weight: 650;
+}
+
+/* The kit's icons carry their size as attributes, which Bulma's reset overrides. */
+svg {
+  width: revert-layer;
+  height: revert-layer;
+}
+
+/* A kit dialog spaces its fields with its own gap, which Bulma's margin would add to. */
+.kit-dialog__body > .field:not(:last-child) {
+  margin-bottom: 0;
+}
 
 .title {
   color: var(--text-1);
@@ -618,7 +606,7 @@ a.navbar-item.is-selected {
 }
 
 /* Bulma's `.notification` is deliberately not styled here — inline alerts go
-   through `AppAlert`, which draws its severity from the same tokens as the
+   through the kit's KitAlert, which draws its tone from the same tokens as the
    toasts. Styling `.notification` would bring back ad-hoc banners colored from
    the framework palette. Field validation stays on `.help.is-danger` beside its
    input. */
@@ -659,33 +647,6 @@ a.navbar-item.is-selected {
 
 .has-background-danger-light {
   background-color: var(--danger-soft) !important;
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Breadcrumb — small text that sits in the page header, not in a
-   band of its own above every page.
-   ═══════════════════════════════════════════════════════════ */
-
-.breadcrumb {
-  font-size: var(--t-sm);
-}
-
-.breadcrumb a {
-  color: var(--text-3);
-  padding: 0 var(--sp-2);
-}
-
-.breadcrumb a:hover {
-  color: var(--text-1);
-}
-
-.breadcrumb li.is-active a {
-  color: var(--text-1);
-  font-weight: 550;
-}
-
-.breadcrumb li + li::before {
-  color: var(--border-strong);
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -884,7 +845,7 @@ a.navbar-item.is-selected {
    and Vue has no root element on this side of that boundary to stamp the
    `data-v-*` scope id onto — so scoped rules silently never match and the
    surface renders transparent, unbordered and z-index: auto. (Dialog is the
-   exception: DialogContent/DialogOverlay do carry the scope id, so AppDialog's
+   exception: DialogContent/DialogOverlay do carry the scope id, so AppLightbox's
    scoped styles are fine.)
    ═══════════════════════════════════════════════════════════ */
 
@@ -1004,157 +965,6 @@ a.navbar-item.is-selected {
 
 .lb-close:hover {
   background: rgb(255 255 255 / 12%);
-}
-
-/* ── Tooltip (AppTooltip) ───────────────────────────────── */
-
-.tip {
-  z-index: 63;
-  padding: var(--sp-1) var(--sp-2);
-  background: var(--surface-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  box-shadow: var(--shadow-2);
-  color: var(--text-1);
-  font-size: var(--t-sm);
-  line-height: 1.4;
-  max-width: 18rem;
-}
-
-/* ── Toast (ToastContainer) ─────────────────────────────── */
-
-.toast-viewport {
-  position: fixed;
-  bottom: 0;
-  right: 0;
-  z-index: 64;
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  width: min(24rem, 100vw - 2 * var(--sp-4));
-  margin: 0;
-  padding: var(--sp-4);
-  list-style: none;
-  outline: none;
-
-  /* The viewport is a large fixed rectangle that is mostly empty, so it must
-     never intercept clicks meant for the page beneath it. */
-  pointer-events: none;
-}
-
-.toast {
-  display: grid;
-
-  /* ...but the toasts themselves stay clickable. Reka's modal Dialog sets
-     `pointer-events: none` on <body> while it is open, which the viewport and
-     toasts inherit — that would leave Dismiss and Undo dead on any toast raised
-     from inside a dialog. Since every response message is a toast, this is the
-     difference between the feedback being usable there and not. */
-  pointer-events: auto;
-  grid-template-columns: auto 1fr auto;
-  grid-template-areas: 'icon title close' 'icon body close' 'icon action close';
-  gap: 2px var(--sp-3);
-  align-items: start;
-  padding: var(--sp-3);
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-
-  /* The severity reads as a stripe, so color carries meaning without tinting
-     the whole surface, which would make toasts a second palette. */
-  border-left: 3px solid var(--text-3);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-3);
-  font-size: var(--t-md);
-  color: var(--text-2);
-}
-
-.toast[data-severity='success'] {
-  border-left-color: var(--success);
-}
-
-.toast[data-severity='error'] {
-  border-left-color: var(--danger);
-}
-
-.toast[data-severity='warning'] {
-  border-left-color: var(--warning);
-}
-
-.toast[data-severity='info'] {
-  border-left-color: var(--info);
-}
-
-.toast-icon {
-  grid-area: icon;
-  font-size: var(--t-base);
-  line-height: 1.5;
-}
-
-.toast[data-severity='success'] .toast-icon {
-  color: var(--success);
-}
-
-.toast[data-severity='error'] .toast-icon {
-  color: var(--danger);
-}
-
-.toast[data-severity='warning'] .toast-icon {
-  color: var(--warning);
-}
-
-.toast[data-severity='info'] .toast-icon {
-  color: var(--info);
-}
-
-.toast-title {
-  grid-area: title;
-  font-size: var(--t-md);
-  font-weight: 600;
-  color: var(--text-1);
-  margin: 0;
-}
-
-.toast-body {
-  grid-area: body;
-  margin: 0;
-  color: var(--text-2);
-}
-
-.toast-action {
-  grid-area: action;
-  justify-self: start;
-  margin-top: var(--sp-1);
-  padding: 2px var(--sp-2);
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-sm);
-  color: var(--text-1);
-  font: inherit;
-  font-size: var(--t-sm);
-  cursor: pointer;
-}
-
-.toast-action:hover {
-  background: var(--surface-2);
-}
-
-.toast-close {
-  grid-area: close;
-  align-self: start;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
-  line-height: 1;
-}
-
-.toast-close:hover {
-  background: var(--surface-2);
-  color: var(--text-1);
 }
 
 /* ── Overflow menu (AppMenu / AppMenuItem) ──────────────── */
@@ -1280,33 +1090,6 @@ a.navbar-item.is-selected {
 @media (prefers-reduced-motion: reduce) {
   .thumb-blur {
     transition: none;
-  }
-}
-
-.loading-container {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 50vh;
-  animation: delayed-fade-in 0.3s ease-in-out both;
-}
-
-@keyframes delayed-fade-in {
-  0%,
-  80% {
-    opacity: 0;
-  }
-
-  100% {
-    opacity: 1;
-  }
-}
-
-/* The delay stays, so a quick load still shows no spinner; the fade at its
-   end becomes a cut. */
-@media (prefers-reduced-motion: reduce) {
-  .loading-container {
-    animation-timing-function: step-end;
   }
 }
 

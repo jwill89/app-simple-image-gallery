@@ -1,27 +1,30 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
+import {
+  KitDialog,
+  KitErrorState,
+  KitLoadingState,
+  KitPageHeader,
+  KitTooltip,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import { endpoints } from '../api/endpoints'
 import type { CategoryMapping, TagMapping } from '../types'
 import { colorToTagClass } from '../constants/categories'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import EmptyState from '../components/EmptyState.vue'
-import PageHeader from '../components/PageHeader.vue'
-import AppDialog from '../components/AppDialog.vue'
-import AppTooltip from '../components/AppTooltip.vue'
 import { useAuthStore } from '../stores/auth'
 
 const api = useApi()
 const store = useGalleryStore()
-const toastStore = useToastStore()
+const toast = useToast()
 
 const auth = useAuthStore()
 // Editing is an admin's.
 const authenticated = computed(() => auth.isAdmin)
 const loading = ref(false)
-const loadFailed = ref(false)
+const loadError = ref<string | null>(null)
 const categoryMappings = ref<CategoryMapping[]>([])
 const tagMappings = ref<TagMapping[]>([])
 
@@ -44,14 +47,9 @@ const tagHelp = ref('')
 const tagHelpClass = ref('')
 const tagLoading = ref(false)
 
-// ── Delete confirmation modals ─────────────────────────────
-const showDeleteCatModal = ref(false)
-const deleteCatTarget = ref<CategoryMapping | null>(null)
-const deleteCatLoading = ref(false)
-
-const showDeleteTagModal = ref(false)
-const deleteTagTarget = ref<TagMapping | null>(null)
-const deleteTagLoading = ref(false)
+// ── The mapping whose removal is under way ─────────────────
+const removingCat = ref<number | null>(null)
+const removingTag = ref<number | null>(null)
 
 async function loadCategoryMappings() {
   categoryMappings.value =
@@ -64,12 +62,11 @@ async function loadTagMappings() {
 
 async function loadRules() {
   loading.value = true
-  loadFailed.value = false
+  loadError.value = null
   try {
     await Promise.all([loadCategoryMappings(), loadTagMappings()])
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Failed to load Danbooru rules.'))
-    loadFailed.value = true
+    loadError.value = getErrorMessage(e)
   } finally {
     loading.value = false
   }
@@ -113,7 +110,7 @@ async function submitCatMapping() {
     })
     await loadCategoryMappings()
     showCatModal.value = false
-    toastStore.success('Category mapping saved.')
+    toast.success('Saved the category mapping')
   } catch (e) {
     catHelp.value = getErrorMessage(e, 'Error saving mapping.')
     catHelpClass.value = 'is-danger'
@@ -122,25 +119,25 @@ async function submitCatMapping() {
   }
 }
 
-function openDeleteCatModal(m: CategoryMapping) {
-  deleteCatTarget.value = m
-  showDeleteCatModal.value = true
-}
-
-async function confirmDeleteCat() {
-  if (!deleteCatTarget.value) {
+async function removeCatMapping(m: CategoryMapping) {
+  const sure = await confirm({
+    title: `Remove the mapping for "${m.danbooruCategoryName}"?`,
+    message: `Danbooru imports will no longer apply tags of this category (ID ${m.danbooruCategoryId}).`,
+    confirmLabel: 'Remove',
+    danger: true,
+  })
+  if (!sure) {
     return
   }
-  deleteCatLoading.value = true
+  removingCat.value = m.danbooruCategoryId
   try {
-    await api.del(endpoints.danbooru.categoryMapping(deleteCatTarget.value.danbooruCategoryId))
+    await api.del(endpoints.danbooru.categoryMapping(m.danbooruCategoryId))
     await loadCategoryMappings()
-    showDeleteCatModal.value = false
-    toastStore.success('Category mapping removed.')
+    toast.success('Removed the category mapping')
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Could not remove mapping.'))
+    toast.error("Couldn't remove the mapping", getErrorMessage(e))
   } finally {
-    deleteCatLoading.value = false
+    removingCat.value = null
   }
 }
 
@@ -193,7 +190,9 @@ async function submitTagMapping() {
     }
     await loadTagMappings()
     showTagModal.value = false
-    toastStore.success(tagFormMode.value === 'edit' ? 'Tag mapping updated.' : 'Tag mapping added.')
+    toast.success(
+      tagFormMode.value === 'edit' ? 'Updated the tag mapping' : 'Added the tag mapping',
+    )
   } catch (e) {
     tagHelp.value = getErrorMessage(e, 'Error saving tag mapping.')
     tagHelpClass.value = 'is-danger'
@@ -202,25 +201,25 @@ async function submitTagMapping() {
   }
 }
 
-function openDeleteTagModal(m: TagMapping) {
-  deleteTagTarget.value = m
-  showDeleteTagModal.value = true
-}
-
-async function confirmDeleteTag() {
-  if (!deleteTagTarget.value) {
+async function removeTagMapping(m: TagMapping) {
+  const sure = await confirm({
+    title: 'Remove this tag mapping?',
+    message: `"${m.danbooruTag}" will no longer come in as "${m.galleryTag}". Future imports of it only get their underscores replaced with spaces.`,
+    confirmLabel: 'Remove',
+    danger: true,
+  })
+  if (!sure) {
     return
   }
-  deleteTagLoading.value = true
+  removingTag.value = m.id
   try {
-    await api.del(endpoints.danbooru.tagMapping(deleteTagTarget.value.id))
+    await api.del(endpoints.danbooru.tagMapping(m.id))
     await loadTagMappings()
-    showDeleteTagModal.value = false
-    toastStore.success('Tag mapping removed.')
+    toast.success('Removed the tag mapping')
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Could not remove mapping.'))
+    toast.error("Couldn't remove the mapping", getErrorMessage(e))
   } finally {
-    deleteTagLoading.value = false
+    removingTag.value = null
   }
 }
 
@@ -230,28 +229,21 @@ onMounted(loadRules)
 <template>
   <section class="section">
     <div class="container is-wide">
-      <LoadingSpinner v-if="loading" />
+      <KitLoadingState v-if="loading" class="page-loading" />
 
-      <EmptyState
-        v-else-if="loadFailed"
-        icon="fa-solid fa-file-import"
-        title="Could not load Danbooru import rules."
-      >
-        <button type="button" class="button" @click="loadRules">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-          <span>Retry</span>
-        </button>
-      </EmptyState>
+      <KitErrorState
+        v-else-if="loadError !== null"
+        title="Couldn't load the Danbooru import rules"
+        :message="loadError"
+        @retry="loadRules"
+      />
 
       <template v-else>
-        <PageHeader title="Danbooru Import Rules" />
-
-        <p class="mb-5 has-text-grey">
-          Configure how tags are imported from Danbooru. Category mappings control which Danbooru
-          category maps to which gallery category. Tag name mappings rename specific Danbooru tags
-          to more readable gallery names (unmapped tags have underscores replaced with spaces
-          automatically).
-        </p>
+        <KitPageHeader
+          title="Danbooru Import Rules"
+          :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
+          description="Configure how tags are imported from Danbooru. Category mappings control which Danbooru category maps to which gallery category. Tag name mappings rename specific Danbooru tags to more readable gallery names (unmapped tags have underscores replaced with spaces automatically)."
+        />
 
         <!-- ═══════ Category Mappings ═══════ -->
         <div class="level mb-3">
@@ -305,16 +297,18 @@ onMounted(loadRules)
                   <span v-else class="has-text-danger">Missing (ID {{ m.galleryCategoryId }})</span>
                 </td>
                 <td v-if="authenticated" class="has-text-right">
-                  <AppTooltip label="Remove mapping">
+                  <KitTooltip text="Remove mapping">
                     <button
                       type="button"
                       class="button is-small is-danger"
+                      :class="{ 'is-loading': removingCat === m.danbooruCategoryId }"
+                      :disabled="removingCat === m.danbooruCategoryId"
                       aria-label="Remove category mapping"
-                      @click="openDeleteCatModal(m)"
+                      @click="removeCatMapping(m)"
                     >
                       <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
                     </button>
-                  </AppTooltip>
+                  </KitTooltip>
                 </td>
               </tr>
               <tr v-if="categoryMappings.length === 0">
@@ -365,7 +359,7 @@ onMounted(loadRules)
                 <td>{{ m.galleryTag }}</td>
                 <td v-if="authenticated" class="has-text-right">
                   <div class="buttons are-small is-right">
-                    <AppTooltip label="Edit mapping">
+                    <KitTooltip text="Edit mapping">
                       <button
                         type="button"
                         class="button"
@@ -374,17 +368,19 @@ onMounted(loadRules)
                       >
                         <span class="icon"><font-awesome-icon icon="fa-solid fa-pen" /></span>
                       </button>
-                    </AppTooltip>
-                    <AppTooltip label="Remove mapping">
+                    </KitTooltip>
+                    <KitTooltip text="Remove mapping">
                       <button
                         type="button"
                         class="button is-danger"
+                        :class="{ 'is-loading': removingTag === m.id }"
+                        :disabled="removingTag === m.id"
                         aria-label="Remove tag mapping"
-                        @click="openDeleteTagModal(m)"
+                        @click="removeTagMapping(m)"
                       >
                         <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
                       </button>
-                    </AppTooltip>
+                    </KitTooltip>
                   </div>
                 </td>
               </tr>
@@ -399,10 +395,12 @@ onMounted(loadRules)
         </div>
       </template>
 
-      <AppDialog
-        :open="showCatModal"
+      <KitDialog
+        v-model:open="showCatModal"
         title="Add Category Mapping"
-        @update:open="showCatModal = $event"
+        submit-label="Save Mapping"
+        :busy="catLoading"
+        @submit="submitCatMapping"
       >
         <div class="field">
           <label class="label" for="cat-danbooru-id">Danbooru Category ID</label>
@@ -454,26 +452,14 @@ onMounted(loadRules)
         <p v-if="catHelp" class="help" :class="catHelpClass">
           {{ catHelp }}
         </p>
+      </KitDialog>
 
-        <template #footer>
-          <button
-            type="button"
-            class="button is-primary"
-            :class="{ 'is-loading': catLoading }"
-            @click="submitCatMapping"
-          >
-            Save Mapping
-          </button>
-          <button type="button" class="button is-ghost" @click="showCatModal = false">
-            Cancel
-          </button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
-        :open="showTagModal"
+      <KitDialog
+        v-model:open="showTagModal"
         :title="tagFormMode === 'edit' ? 'Edit Tag Mapping' : 'Add Tag Mapping'"
-        @update:open="showTagModal = $event"
+        :submit-label="tagFormMode === 'edit' ? 'Save Changes' : 'Add Mapping'"
+        :busy="tagLoading"
+        @submit="submitTagMapping"
       >
         <div class="field">
           <label class="label" for="tag-danbooru">Danbooru Tag</label>
@@ -484,7 +470,6 @@ onMounted(loadRules)
               class="input"
               type="text"
               placeholder="e.g. 1girl"
-              @keyup.enter="submitTagMapping"
             />
           </div>
           <p class="help">The exact tag name as it appears on Danbooru.</p>
@@ -498,7 +483,6 @@ onMounted(loadRules)
               class="input"
               type="text"
               placeholder="e.g. one woman"
-              @keyup.enter="submitTagMapping"
             />
           </div>
           <p class="help">The name this tag should appear as in your gallery.</p>
@@ -506,76 +490,7 @@ onMounted(loadRules)
         <p v-if="tagHelp" class="help" :class="tagHelpClass">
           {{ tagHelp }}
         </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-primary"
-            :class="{ 'is-loading': tagLoading }"
-            @click="submitTagMapping"
-          >
-            {{ tagFormMode === 'edit' ? 'Save Changes' : 'Add Mapping' }}
-          </button>
-          <button type="button" class="button is-ghost" @click="showTagModal = false">
-            Cancel
-          </button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
-        :open="showDeleteCatModal"
-        title="Remove Category Mapping"
-        destructive
-        @update:open="showDeleteCatModal = $event"
-      >
-        <p>
-          Remove the mapping for Danbooru category
-          <strong>{{ deleteCatTarget?.danbooruCategoryName }}</strong> (ID
-          {{ deleteCatTarget?.danbooruCategoryId }})? Danbooru imports will no longer apply this
-          category.
-        </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-danger"
-            :class="{ 'is-loading': deleteCatLoading }"
-            @click="confirmDeleteCat"
-          >
-            Remove
-          </button>
-          <button type="button" class="button is-ghost" @click="showDeleteCatModal = false">
-            Cancel
-          </button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
-        :open="showDeleteTagModal"
-        title="Remove Tag Mapping"
-        destructive
-        @update:open="showDeleteTagModal = $event"
-      >
-        <p>
-          Remove the mapping <strong>{{ deleteTagTarget?.danbooruTag }}</strong> →
-          <strong>{{ deleteTagTarget?.galleryTag }}</strong>? Future imports of this Danbooru tag
-          will fall back to the default underscore-to-space conversion.
-        </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-danger"
-            :class="{ 'is-loading': deleteTagLoading }"
-            @click="confirmDeleteTag"
-          >
-            Remove
-          </button>
-          <button type="button" class="button is-ghost" @click="showDeleteTagModal = false">
-            Cancel
-          </button>
-        </template>
-      </AppDialog>
+      </KitDialog>
     </div>
   </section>
 </template>

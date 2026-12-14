@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { KitEmptyState } from '@jwill89/shared-components-vue'
 import { useAuthStore } from '../stores/auth'
-import EmptyState from './EmptyState.vue'
 
 /**
  * Shows its content to a signed-in account (an admin's, with `admin`), and
@@ -19,21 +19,24 @@ const signInLink = computed(() => ({ name: 'login', query: { redirect: route.ful
 
 <template>
   <slot v-if="allowed" />
-  <EmptyState
+  <KitEmptyState
     v-else-if="auth.isSignedIn"
-    icon="fa-solid fa-lock"
     title="This page is for admins."
-    hint="Your account isn't an admin. An admin can make it one from the Users page."
-  />
-  <EmptyState
-    v-else
-    icon="fa-solid fa-lock"
-    title="Sign in to see this page."
-    :hint="admin ? 'It needs an admin account.' : ''"
+    message="Your account isn't an admin. An admin can make it one from the Users page."
   >
-    <router-link :to="signInLink" class="button">
-      <span class="icon"><font-awesome-icon icon="fa-solid fa-right-to-bracket" /></span>
-      <span>Sign in</span>
-    </router-link>
-  </EmptyState>
+    <template #icon><font-awesome-icon icon="fa-solid fa-lock" /></template>
+  </KitEmptyState>
+  <KitEmptyState
+    v-else
+    title="Sign in to see this page."
+    :message="admin ? 'It needs an admin account.' : undefined"
+  >
+    <template #icon><font-awesome-icon icon="fa-solid fa-lock" /></template>
+    <template #actions>
+      <router-link :to="signInLink" class="button">
+        <span class="icon"><font-awesome-icon icon="fa-solid fa-right-to-bracket" /></span>
+        <span>Sign in</span>
+      </router-link>
+    </template>
+  </KitEmptyState>
 </template>

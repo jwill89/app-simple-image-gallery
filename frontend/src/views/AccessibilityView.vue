@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import PageHeader from '../components/PageHeader.vue'
+import { KitPageHeader } from '@jwill89/shared-components-vue'
 
 /**
  * The gallery's accessibility statement: the level its own pages are built to, and
@@ -11,7 +11,7 @@ import PageHeader from '../components/PageHeader.vue'
 <template>
   <section class="section">
     <div class="container">
-      <PageHeader title="Accessibility" :breadcrumb="false" />
+      <KitPageHeader title="Accessibility" />
       <div class="content">
         <h2>What the gallery's pages meet</h2>
         <p>

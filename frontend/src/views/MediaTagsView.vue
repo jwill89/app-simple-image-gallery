@@ -1,9 +1,18 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import {
+  KitAlert,
+  KitDialog,
+  KitErrorState,
+  KitLoadingState,
+  KitSpinner,
+  KitTooltip,
+  confirm,
+  useToast,
+} from '@jwill89/shared-components-vue'
 import { useMediaTags } from '../composables/useMediaTags'
 import { useGalleryStore } from '../stores/gallery'
-import { useToastStore } from '../stores/toast'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { useFavoritesStore } from '../stores/favorites'
 import { useAuthStore } from '../stores/auth'
@@ -13,12 +22,7 @@ import type { DanbooruFetchResult, Media, Tag } from '../types'
 import TagMultiSelect from '../components/TagMultiSelect.vue'
 import TagBadge from '../components/TagBadge.vue'
 import TagCategoryLegend from '../components/TagCategoryLegend.vue'
-import LoadingSpinner from '../components/LoadingSpinner.vue'
-import EmptyState from '../components/EmptyState.vue'
-import AppAlert from '../components/AppAlert.vue'
-import AppDialog from '../components/AppDialog.vue'
 import AppLightbox from '../components/AppLightbox.vue'
-import AppTooltip from '../components/AppTooltip.vue'
 import AppMenu from '../components/AppMenu.vue'
 import AppMenuItem from '../components/AppMenuItem.vue'
 
@@ -29,16 +33,14 @@ const props = defineProps<{
 const router = useRouter()
 const route = useRoute()
 const store = useGalleryStore()
-const toastStore = useToastStore()
+const toast = useToast()
 const api = useApi()
 const favorites = useFavoritesStore()
-const { tags, mediaItem, loading, loadFailed, fetchMediaAndTags, addTags, removeTag } =
+const { tags, mediaItem, loading, loadError, fetchMediaAndTags, addTags, removeTag } =
   useMediaTags()
 
 const showHelpModal = ref(false)
-const showDeleteModal = ref(false)
 const showLightbox = ref(false)
-const deleting = ref(false)
 const auth = useAuthStore()
 const account = useAccountStore()
 // The overflow menu's actions (Danbooru import, delete) are an admin's.
@@ -62,6 +64,12 @@ const postIdError = ref('')
  * done its job, so it reports through the toast like every other action.
  */
 const danbooruError = ref('')
+/** How an import found the Danbooru post its tags came from. */
+const FOUND_BY: Record<DanbooruFetchResult['method'], string> = {
+  md5: "Matched by the file's MD5 hash.",
+  iqdb: 'Matched by IQDB visual similarity.',
+  post: 'Taken from the post you named.',
+}
 
 // Touch/swipe state
 let touchStartX = 0
@@ -253,7 +261,7 @@ function backToGallery() {
 async function newRandom() {
   try {
     if (store.totalMedia === 0) {
-      toastStore.info('The gallery is empty. Upload some media first.', 4000, 'No Media')
+      toast.info('The gallery is empty', 'Upload some media first.')
       return
     }
     const item = await api.get<Media>(endpoints.media.random)
@@ -264,8 +272,8 @@ async function newRandom() {
     // `/random/media/...` route so the navbar/breadcrumb keep showing Random.
     store.lastViewedItemIds = []
     void router.replace({ name: 'media-random', params: { id: item.mediaId } })
-  } catch {
-    toastStore.error('Could not load a random media item. Please try again.', 6000, 'Random Failed')
+  } catch (e) {
+    toast.error("Couldn't load a random item", getErrorMessage(e))
   }
 }
 
@@ -277,18 +285,53 @@ async function onAddTags() {
   selectedTagIds.value = []
 }
 
-async function onRemoveTag(tagId: number) {
-  // Removing a tag is trivially reversible, so skip a blocking confirm and
-  // offer an Undo toast instead — far less friction when cleaning up a list.
-  const removed = tags.value.find((t) => t.tagId === tagId)
-  await removeTag(props.mediaId, tagId)
-  if (removed) {
-    toastStore.add(`Removed tag "${removed.tagName}".`, 'info', 6000, 'Tag Removed', {
-      label: 'Undo',
-      handler: () => void addTags(props.mediaId, [removed.tagId]),
-    })
+// Removing a tag is trivially reversible, so skip a blocking confirm and offer an
+// Undo toast instead — far less friction when cleaning up a list. A run of removals
+// shares one toast: each stays until it is used or dismissed, and a stack of them
+// would cover the tags still to go.
+let removedTags: Tag[] = []
+let undoToast: string | null = null
+
+function dropUndo() {
+  if (undoToast !== null) {
+    toast.dismiss(undoToast)
   }
+  undoToast = null
+  removedTags = []
 }
+
+async function onRemoveTag(tagId: number) {
+  const { mediaId } = props
+  const removed = tags.value.find((t) => t.tagId === tagId)
+  await removeTag(mediaId, tagId)
+  // Still there when the server refused, which has its own toast.
+  if (!removed || appliedTagIds.value.includes(tagId) || mediaId !== props.mediaId) {
+    return
+  }
+  const run = [...removedTags, removed]
+  dropUndo()
+  removedTags = run
+  undoToast = toast.info(
+    run.length === 1 ? `Removed the tag "${removed.tagName}"` : `Removed ${run.length} tags`,
+    run.length === 1 ? undefined : run.map((t) => t.tagName).join(', '),
+    {
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          dropUndo()
+          void addTags(
+            mediaId,
+            run.map((t) => t.tagId),
+          )
+        },
+      },
+    },
+  )
+}
+
+// The offer is about the item on screen, so it goes with it.
+watch(() => props.mediaId, dropUndo)
+onUnmounted(dropUndo)
 
 async function copyHash() {
   const hash = mediaItem.value?.hash
@@ -297,9 +340,9 @@ async function copyHash() {
   }
   try {
     await navigator.clipboard.writeText(hash)
-    toastStore.success('MD5 hash copied to clipboard.')
+    toast.success('Copied the MD5 hash')
   } catch {
-    toastStore.error('Could not copy the hash to the clipboard.')
+    toast.error("Couldn't copy the hash", 'The browser refused to use the clipboard.')
   }
 }
 
@@ -307,8 +350,24 @@ function onFetchTagsClick() {
   openDanbooruModal()
 }
 
-function onDeleteClick() {
-  showDeleteModal.value = true
+/** True while the item is being deleted, so a second deletion can't start. */
+let deleting = false
+
+async function onDeleteClick() {
+  if (deleting) {
+    return
+  }
+  const sure = await confirm({
+    title: 'Delete this media item?',
+    message: "This removes the file and its tags for good. It can't be undone.",
+    confirmLabel: 'Delete',
+    danger: true,
+  })
+  if (sure) {
+    deleting = true
+    await deleteMedia()
+    deleting = false
+  }
 }
 
 const isVideo = (url: string) => {
@@ -346,11 +405,9 @@ function navigateNext() {
 }
 
 async function deleteMedia() {
-  deleting.value = true
   try {
     await api.del(endpoints.media.byId(props.mediaId))
-    toastStore.success('Media deleted successfully.')
-    showDeleteModal.value = false
+    toast.success(`Deleted media #${props.mediaId}`)
 
     // Remove from the gallery navigation list so arrow keys don't land on a dead item
     const idx = store.lastViewedItemIds.indexOf(props.mediaId)
@@ -370,9 +427,7 @@ async function deleteMedia() {
       router.back()
     }
   } catch (e) {
-    toastStore.error(getErrorMessage(e, 'Failed to delete media.'))
-  } finally {
-    deleting.value = false
+    toast.error("Couldn't delete the media item", getErrorMessage(e))
   }
 }
 
@@ -411,11 +466,10 @@ async function fetchDanbooruTags() {
 
     tags.value = data.tags
     store.rememberTags(data.tags)
-    const created = data.tagsCreated > 0 ? ` ${data.tagsCreated} newly created.` : ''
-    toastStore.success(
-      `Applied ${data.tagsApplied} tag(s) via ${data.method}.${created}`,
-      4000,
-      'Danbooru Import',
+    const created = data.tagsCreated > 0 ? ` ${data.tagsCreated} of them are new.` : ''
+    toast.success(
+      `Applied ${data.tagsApplied} tag${data.tagsApplied === 1 ? '' : 's'} from Danbooru`,
+      `${FOUND_BY[data.method]}${created}`,
     )
   } catch (e) {
     // Reported in the dialog, not as a toast — one message, in the place you
@@ -491,42 +545,35 @@ function onTouchEnd(e: TouchEvent) {
   <section class="section">
     <div class="container is-wide">
       <h1 class="is-sr-only">{{ mediaAltText }}</h1>
-      <LoadingSpinner v-if="loading && !mediaItem" />
-      <EmptyState
-        v-else-if="loadFailed && !mediaItem"
-        icon="fa-solid fa-circle-exclamation"
-        title="Could not load media details."
-      >
-        <button type="button" class="button" @click="load">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-rotate-right" /></span>
-          <span>Retry</span>
-        </button>
-        <button type="button" class="button is-ghost" @click="backToGallery">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-backward" /></span>
-          <span>Back to Gallery</span>
-        </button>
-      </EmptyState>
+      <KitLoadingState v-if="loading && !mediaItem" class="page-loading" />
+      <template v-else-if="loadError !== null && !mediaItem">
+        <KitErrorState title="Couldn't load this media item" :message="loadError" @retry="load" />
+        <p class="has-text-centered mt-4">
+          <button type="button" class="button" @click="backToGallery">
+            <span class="icon"><font-awesome-icon icon="fa-solid fa-backward" /></span>
+            <span>Back to Gallery</span>
+          </button>
+        </p>
+      </template>
       <template v-else>
         <div class="columns">
           <div class="column is-three-fifths">
-            <AppAlert v-if="hidden" severity="warning" title="Hidden by your blocked tags">
+            <KitAlert v-if="hidden" tone="warning" title="Hidden by your blocked tags" live>
               It's tagged
               {{ blockingTags.map((t) => t.tagName).join(', ') }}, which you block.
-              <button type="button" class="button is-small mt-2" @click="revealed = true">
-                Show it anyway
-              </button>
-            </AppAlert>
+              <template #actions>
+                <button type="button" class="button is-small" @click="revealed = true">
+                  Show it anyway
+                </button>
+              </template>
+            </KitAlert>
             <figure
               v-else
               class="image tags-page-img"
               @touchstart.passive="onTouchStart"
               @touchend.passive="onTouchEnd"
             >
-              <div v-if="!mediaReady" class="media-placeholder">
-                <span class="icon is-large has-text-grey">
-                  <font-awesome-icon icon="fa-solid fa-spinner" spin size="2x" />
-                </span>
-              </div>
+              <div v-if="!mediaReady" class="media-placeholder"><KitSpinner /></div>
               <!-- eslint-disable-next-line vuejs-accessibility/media-has-caption -- uploaded videos come without caption files, so there is no track to offer -->
               <video
                 v-if="mediaUrl && isVideo(mediaUrl)"
@@ -575,7 +622,7 @@ function onTouchEnd(e: TouchEvent) {
                 </button>
                 <div v-if="hasGalleryContext" class="field has-addons mb-0">
                   <div class="control">
-                    <AppTooltip label="Previous (← or swipe right)">
+                    <KitTooltip text="Previous (← or swipe right)">
                       <button
                         type="button"
                         class="button"
@@ -587,10 +634,10 @@ function onTouchEnd(e: TouchEvent) {
                           ><font-awesome-icon icon="fa-solid fa-arrow-left"
                         /></span>
                       </button>
-                    </AppTooltip>
+                    </KitTooltip>
                   </div>
                   <div class="control">
-                    <AppTooltip label="Next (→ or swipe left)">
+                    <KitTooltip text="Next (→ or swipe left)">
                       <button
                         type="button"
                         class="button"
@@ -602,7 +649,7 @@ function onTouchEnd(e: TouchEvent) {
                           ><font-awesome-icon icon="fa-solid fa-arrow-right"
                         /></span>
                       </button>
-                    </AppTooltip>
+                    </KitTooltip>
                   </div>
                 </div>
               </div>
@@ -684,7 +731,7 @@ function onTouchEnd(e: TouchEvent) {
                 <dt>MD5</dt>
                 <dd>
                   <code>{{ mediaItem?.hash }}</code>
-                  <AppTooltip label="Copy MD5 hash">
+                  <KitTooltip text="Copy MD5 hash">
                     <button
                       type="button"
                       class="button is-ghost is-small hash-copy"
@@ -695,7 +742,7 @@ function onTouchEnd(e: TouchEvent) {
                         ><font-awesome-icon icon="fa-regular fa-copy"
                       /></span>
                     </button>
-                  </AppTooltip>
+                  </KitTooltip>
                 </dd>
               </div>
               <div class="media-meta-item">
@@ -780,44 +827,13 @@ function onTouchEnd(e: TouchEvent) {
         :href="fullPath"
       />
 
-      <AppDialog
-        :open="showDeleteModal"
-        title="Delete this media item?"
-        destructive
-        @update:open="showDeleteModal = $event"
-      >
-        <p>This permanently removes the file and its tags.</p>
-        <p class="has-text-danger mt-2">
-          <span class="icon"><font-awesome-icon icon="fa-solid fa-triangle-exclamation" /></span>
-          This action cannot be undone.
-        </p>
-
-        <template #footer>
-          <button
-            type="button"
-            class="button is-danger"
-            :class="{ 'is-loading': deleting }"
-            :disabled="deleting"
-            @click="deleteMedia"
-          >
-            <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
-            <span>Delete</span>
-          </button>
-          <button
-            type="button"
-            class="button is-ghost"
-            :disabled="deleting"
-            @click="showDeleteModal = false"
-          >
-            Cancel
-          </button>
-        </template>
-      </AppDialog>
-
-      <AppDialog
-        :open="showDanbooruModal"
+      <KitDialog
+        v-model:open="showDanbooruModal"
         title="Fetch Danbooru Tags"
-        @update:open="showDanbooruModal = $event"
+        submit-label="Fetch Tags"
+        cancel-label="Close"
+        :busy="danbooruFetching"
+        @submit="fetchDanbooruTags"
       >
         <div class="field">
           <p id="danbooru-mode-label" class="label">Lookup Method</p>
@@ -853,7 +869,6 @@ function onTouchEnd(e: TouchEvent) {
               type="text"
               placeholder="e.g. 1234567"
               :disabled="danbooruFetching"
-              @keyup.enter="fetchDanbooruTags"
             />
           </div>
           <p v-if="postIdError" class="help is-danger">{{ postIdError }}</p>
@@ -864,38 +879,19 @@ function onTouchEnd(e: TouchEvent) {
           </p>
         </div>
 
-        <div v-if="danbooruMode === 'auto'" class="content">
-          <p class="has-text-grey is-size-7">
-            Will search Danbooru by this media's MD5 hash first. If no match is found, it will try
-            IQDB visual similarity as a fallback.
-          </p>
-        </div>
+        <p v-if="danbooruMode === 'auto'" class="has-text-grey is-size-7">
+          Will search Danbooru by this media's MD5 hash first. If no match is found, it will try
+          IQDB visual similarity as a fallback.
+        </p>
 
-        <AppAlert v-if="danbooruError" severity="danger" title="Import failed" class="mt-4">
+        <KitAlert v-if="danbooruError" tone="error" title="Import failed" live>
           {{ danbooruError }}
-        </AppAlert>
+        </KitAlert>
 
-        <template #footer>
-          <button
-            type="button"
-            class="button is-primary"
-            :class="{ 'is-loading': danbooruFetching }"
-            :disabled="danbooruFetching"
-            @click="fetchDanbooruTags"
-          >
-            <span class="icon"><font-awesome-icon icon="fa-solid fa-cloud-arrow-down" /></span>
-            <span>Fetch Tags</span>
-          </button>
-          <button
-            type="button"
-            class="button is-ghost"
-            :disabled="danbooruFetching"
-            @click="showDanbooruModal = false"
-          >
-            Close
-          </button>
+        <template #submit-icon>
+          <font-awesome-icon icon="fa-solid fa-cloud-arrow-down" />
         </template>
-      </AppDialog>
+      </KitDialog>
     </div>
   </section>
 </template>
@@ -908,6 +904,8 @@ function onTouchEnd(e: TouchEvent) {
   min-height: 300px;
   background: rgb(255 255 255 / 3%);
   border-radius: 6px;
+  color: var(--text-2);
+  font-size: var(--t-xl);
 }
 
 .media-fade {
