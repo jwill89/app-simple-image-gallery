@@ -50,7 +50,7 @@ const member: User = {
 const stubs = {
   KitDialog: true,
   AccountPasskeys: true,
-  TagMultiSelect: true,
+  TagTermSearch: true,
   SignInGate: { template: '<div><slot /></div>' },
 }
 

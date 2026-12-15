@@ -43,7 +43,7 @@ async function openItem(mediaId: number) {
         RouterLink: { template: '<a><slot /></a>' },
         FontAwesomeIcon: true,
         KitTooltip: { template: '<div><slot /></div>' },
-        TagMultiSelect: true,
+        TagTermSearch: true,
         TagCategoryLegend: true,
         KitMenu: true,
         KitDialog: true,

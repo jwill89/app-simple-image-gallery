@@ -139,7 +139,7 @@ SaaS. Key features:
 │   │   ├── composables/       # useApi (fetch wrapper, problem details), useGalleryData, useMediaTags, usePrefetch,
 │   │   │                      #   useTagSearch (a picker's matches), useListAddress (a table's state in the
 │   │   │                      #   address), useSignInForm (what sign-in and sign-up share)
-│   │   ├── components/        # Reusable UI (GalleryCard, TagBadge, TagPicker, TagMultiSelect, ThemeMenu…)
+│   │   ├── components/        # Reusable UI (GalleryCard, TagBadge, TagPicker, TagTermSearch, ThemeMenu…)
 │   │   ├── views/             # Route-level pages, PrivacyView and AccessibilityView among them
 │   │   ├── constants/         # categories.ts (color → CSS class helpers), uploads.ts (upload batching), paging.ts,
 │   │   │                      #   account.ts (the username and password rules, as the pages word them),
@@ -550,8 +550,12 @@ Keep these invariants when editing auth or routes:
   its tokens: a surface dark in both schemes needs a token of its own (`--fav-on-scrim`).
 - **Structure**: every page starts with the kit's skip link (`KitSkipLink`) to `<main id="main-content" tabindex="-1">`,
   and a navigation to another route moves focus to `main` (App.vue). The title is the page's
-  `meta.title`, then `Gallery`. The navbar marks the current page with `aria-current="page"`,
-  underlined as well as lit.
+  `meta.title`, then `Gallery`. `AppNavbar` is fixed over every page, its height measured into
+  `--navbar-h`: the navigation bar (the places, then Blur, the theme and the account), and on
+  the media listings the search bar under it (the tag search, the saved searches, how many
+  items to show). The search's term `untagged`, the media with no tags, stands alone
+  (`TagTermSearch`'s `untagged`). On a phone the places open in a `KitDrawer`. The navbar marks the current
+  page with `aria-current="page"`, underlined as well as lit.
 - **What a page shows depends on who is reading.** Signing in or out, and blocking a tag, call
   `gallery.listingsChanged()`: the count reloads, and a kept-alive `GalleryView` loads its page
   again when it is next on screen. Admin-only controls read `auth.isAdmin`; a page that needs an
@@ -565,9 +569,11 @@ Keep these invariants when editing auth or routes:
   prompt answers nothing and is not an error. The Account page lists them in `KitPasskeyList`
   (`AccountPasskeys`).
 - **The app never loads every tag.** There are thousands. `knownTags` holds the tags seen so far
-  (by id), from searches and lookups: a picker is a `KitCombobox` that searches the server as
-  you type (`useTagSearch`, behind `TagPicker` for one tag and `TagMultiSelect` for several),
-  and a chip or a breadcrumb looks its tag up with
+  (by id), from searches and lookups: a picker searches the server as you type (`useTagSearch`),
+  behind `TagPicker` for one tag (a `KitCombobox`) and `TagTermSearch` for several (the kit's
+  `KitTermSearch`: the navbar's search, a media item's Add tags and the Account page's blocked
+  tags, the chosen tags as chips in the box, by name), and a chip or a breadcrumb looks its tag
+  up with
   `tagById`/`tagByName` after `loadTagsById`/`loadTagsByName`, in batches of 100. The Tags page
   pages, filters and sorts on the server (`GET /tags?include=counts&limit&offset…`, §13).
 - **Feedback**: a *toast* is the kit's `useToast()`, which works outside a component too (the global error handler, a store), and an *alert* is `KitAlert` (a warning on one section of a page, the upload's summary). A toast's title says what happened, with no period ("Couldn't rename the list"), and its detail is the server's own message (`getErrorMessage(e)`) or what to do next; its tone sets how long it stays, and one with an action (Undo) stays until it is used or dismissed. The shared rule that wording fitting either is a toast, said once, came from here: a dialog showed a green banner while an identical toast slid in beside it. A field's label, hint and error come from `KitFormField`, the error under its input.
@@ -594,7 +600,7 @@ Keep these invariants when editing auth or routes:
   add/remove). Reuse them rather than re-implementing fetch logic.
 - **Routing**: lazy-loaded views in `router/index.ts`; page title from `meta.title`.
   **Infinite scroll is a store preference** (`useGalleryStore().infiniteScroll`, persisted to
-  `localStorage`, toggled from the navbar's view-mode select), *not* a URL param — `perPage=0` was
+  `localStorage`, toggled from the search bar's view-mode select), *not* a URL param — `perPage=0` was
   the old sentinel and any `perPage < 1` is now coerced to 40, and one over 100 to 100
   (`constants/paging.ts`), the most `GET /media` takes. While scrolling, `GalleryView`
   mirrors your position into the URL via `router.replace`, and the reload watcher deliberately
@@ -605,7 +611,7 @@ Keep these invariants when editing auth or routes:
   A table's search, order and page live in the address (`useListAddress`), so a reload, Back or
   a shared link comes back to the same view; the address holds nothing else.
 - **Which navbar controls a route supports is declared on the route**, via `meta.showBlur` and
-  `meta.showViewMode` (typed in `router/index.ts`). Add the flags when you add a route; don't
+  `meta.showSearchBar` (typed in `router/index.ts`). Add the flags when you add a route; don't
   reintroduce a chain of negations in `AppNavbar` — that's how the per-page select ended up live
   on `/favorites` (which has no pagination) and on the 404 page.
 - **Styling**: the palette is `tokens.css` (`--surface-*`, `--text-*`, `--border*`, the semantic and
@@ -845,7 +851,8 @@ Keep these invariants when editing auth or routes:
   `test/a11y`, `[...WCAG_22_AA, 'wcag2aaa']`) in both color schemes, every text pair must reach AAA contrast (`contrast.spec.ts`), no page may meet a page error or
   a CSP refusal, every third party a page loads must be named on the privacy page, a new
   account must keep a favorite across a reload, Enter in a tag picker must pick the first match of
-  the latest answer, and an admin must be able to upload a picture,
+  the latest answer, the search bar must show on the media listings alone, the phone's panel of
+  places must pass axe and close once one is chosen, and an admin must be able to upload a picture,
   settle a duplicate either way and change an account's role. The specs find elements
   by role and name, never by a CSS class, and so held unchanged through the move onto the component kit.
   They check a page with `axeFindings` (`e2e/fixtures.ts`), which waits for its transitions to

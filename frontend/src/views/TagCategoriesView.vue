@@ -149,6 +149,7 @@ onMounted(loadCategories)
       :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
       description="Every tag is in one category, which gives it its color wherever it appears."
     >
+      <template #crumb-icon><font-awesome-icon icon="fa-solid fa-tags" /></template>
       <template v-if="authenticated" #actions>
         <KitButton variant="primary" @click="openForm(null)">
           <template #icon><font-awesome-icon icon="fa-solid fa-plus" /></template>

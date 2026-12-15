@@ -169,6 +169,7 @@ watch(() => props.tagId, loadData)
         :eyebrow="getCategoryNameById(tagInfo.categoryId)"
         :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
       >
+        <template #crumb-icon><font-awesome-icon icon="fa-solid fa-tags" /></template>
         <template #description>
           When this tag is added to media, all implied tags below are automatically added too.
           Implications are transitive — if this tag implies <em>A</em> and <em>A</em> implies

@@ -5,11 +5,12 @@ import { pageSize } from '../constants/paging'
 import { positiveNumber } from './query'
 
 /**
- * Which navbar controls a route supports.
+ * Which of the navbar's controls a route shows.
  *
- * `showBlur`    — the page renders media, so the blur toggle does something.
- * `showViewMode`— the page is a paginated media list, so items-per-page and
- *                 continuous scrolling apply.
+ * `showBlur`      — the page renders media, so the blur toggle does something.
+ * `showSearchBar` — the page is the media listing, so the search bar under the
+ *                   navigation shows: the tag search, the saved searches and how
+ *                   many items to show (a page size, or continuous scrolling).
  *
  * These are declared per route rather than derived from a chain of negations in
  * the navbar, which leaves the per-page select and infinite-scroll toggle live
@@ -24,7 +25,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     title?: string
     showBlur?: boolean
-    showViewMode?: boolean
+    showSearchBar?: boolean
     width?: 'narrow' | 'reading' | 'wide' | 'full'
   }
 }
@@ -43,7 +44,7 @@ const router = createRouter({
       path: '/media/:page?/:perPage?',
       name: 'media',
       component: () => import('../views/GalleryView.vue'),
-      meta: { title: 'Media', showBlur: true, showViewMode: true, width: 'full' },
+      meta: { title: 'Media', showBlur: true, showSearchBar: true, width: 'full' },
       props: (route) => {
         const pp = Number(route.params.perPage)
         return {
@@ -56,7 +57,7 @@ const router = createRouter({
       path: '/media/:page/:perPage/with-tags/:tags',
       name: 'media-with-tags',
       component: () => import('../views/GalleryView.vue'),
-      meta: { title: 'Media', showBlur: true, showViewMode: true, width: 'full' },
+      meta: { title: 'Media', showBlur: true, showSearchBar: true, width: 'full' },
       props: (route) => {
         const pp = Number(route.params.perPage)
         return {

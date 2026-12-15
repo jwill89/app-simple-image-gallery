@@ -228,7 +228,9 @@ onMounted(loadRules)
       title="Danbooru Import Rules"
       :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
       description="How a tag imported from Danbooru is named and sorted here."
-    />
+    >
+      <template #crumb-icon><font-awesome-icon icon="fa-solid fa-tags" /></template>
+    </KitPageHeader>
 
     <KitLoadingState v-if="loading" class="page-loading" />
 

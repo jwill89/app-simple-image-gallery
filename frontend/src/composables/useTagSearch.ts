@@ -15,6 +15,8 @@ export function useTagSearch(leaveOut: () => readonly number[]) {
   const store = useGalleryStore()
   const found = ref<Tag[]>([])
   const searching = ref(false)
+  /** A search waits for the typing to pause, and is under way from the keystroke on. */
+  const scheduled = ref(false)
   const failed = ref(false)
   let latest = 0
   let asked = ''
@@ -23,6 +25,7 @@ export function useTagSearch(leaveOut: () => readonly number[]) {
   /** Searches now, as when a box is first focused. */
   async function searchNow(text: string) {
     clearTimeout(timer)
+    scheduled.value = false
     asked = text
     // Only the latest search's answer counts; an earlier one may arrive later.
     const turn = ++latest
@@ -49,6 +52,7 @@ export function useTagSearch(leaveOut: () => readonly number[]) {
     }
     asked = text
     clearTimeout(timer)
+    scheduled.value = true
     timer = setTimeout(() => void searchNow(text), SEARCH_DELAY_MS)
   }
 
@@ -58,8 +62,11 @@ export function useTagSearch(leaveOut: () => readonly number[]) {
 
   return {
     tags: computed(() => found.value.filter((tag) => !leaveOut().includes(tag.tagId))),
-    /** Whether the list has nothing to show yet, rather than nothing to offer. */
-    waiting: computed(() => searching.value && found.value.length === 0),
+    /**
+     * Whether the list has nothing to show yet, rather than nothing to offer: from the keystroke,
+     * not from when the search leaves, so it never says "No matching tags" before asking.
+     */
+    waiting: computed(() => (scheduled.value || searching.value) && found.value.length === 0),
     emptyText: computed(() =>
       failed.value ? "Couldn't search the tags. Type again to retry." : 'No matching tags',
     ),

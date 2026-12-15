@@ -32,7 +32,7 @@ import { useAccountStore } from '../stores/account'
 import { endpoints } from '../api/endpoints'
 import { takesArrows } from '../keys'
 import type { DanbooruFetchResult, Media, Tag } from '../types'
-import TagMultiSelect from '../components/TagMultiSelect.vue'
+import TagTermSearch from '../components/TagTermSearch.vue'
 import TagBadge from '../components/TagBadge.vue'
 import TagCategoryLegend from '../components/TagCategoryLegend.vue'
 
@@ -55,7 +55,7 @@ const account = useAccountStore()
 const authenticated = computed(() => auth.isAdmin)
 const mediaUrl = ref('')
 const mediaReady = ref(false)
-const selectedTagIds = ref<number[]>([])
+const selectedTagNames = ref<string[]>([])
 const addError = ref('')
 
 // Danbooru fetch modal
@@ -294,14 +294,15 @@ function enlarge() {
 }
 
 async function onAddTags() {
-  if (selectedTagIds.value.length === 0) {
+  const ids = selectedTagNames.value.flatMap((name) => store.tagByName(name)?.tagId ?? [])
+  if (ids.length === 0) {
     addError.value = 'Pick a tag to add first.'
     return
   }
-  await addTags(props.mediaId, [...selectedTagIds.value])
-  selectedTagIds.value = []
+  await addTags(props.mediaId, ids)
+  selectedTagNames.value = []
 }
-watch([selectedTagIds, () => props.mediaId], () => {
+watch([selectedTagNames, () => props.mediaId], () => {
   addError.value = ''
 })
 
@@ -741,17 +742,16 @@ function onTouchEnd(e: TouchEvent) {
             hint="As many as you like."
             :error="addError"
           >
-            <TagMultiSelect
-              v-model="selectedTagIds"
+            <TagTermSearch
+              v-model="selectedTagNames"
               v-bind="field"
-              :exclude-tag-ids="appliedTagIds"
+              :leave-out="appliedTagIds"
               placeholder="Search tags to add..."
+              button-text="Add"
               @submit="onAddTags"
             >
-              <template #actions>
-                <KitButton variant="primary" @click="onAddTags">Add</KitButton>
-              </template>
-            </TagMultiSelect>
+              <template #button-icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+            </TagTermSearch>
           </KitFormField>
           <TagCategoryLegend />
         </div>

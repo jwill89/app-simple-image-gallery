@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {
+  KitIconButton,
   KitMenu,
   KitMenuLabel,
   KitMenuRadioGroup,
@@ -24,7 +25,11 @@ function pick(value: string) {
 
 <template>
   <KitMenu :label="`Theme: ${NAMES[theme]}`">
-    <template #trigger-icon><font-awesome-icon icon="fa-solid fa-palette" /></template>
+    <template #trigger>
+      <KitIconButton :label="`Theme: ${NAMES[theme]}`" variant="secondary">
+        <font-awesome-icon icon="fa-solid fa-palette" />
+      </KitIconButton>
+    </template>
     <KitMenuLabel>Theme</KitMenuLabel>
     <KitMenuRadioGroup :model-value="theme" label="Theme" @update:model-value="pick">
       <KitMenuRadioItem v-for="name in THEMES" :key="name" :value="name">

@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.3.0] - 2026-12-15
+
+### Changed
+
+- The top of the page is two bars, each with one job. The navigation bar, on every page, holds Media, Random, Tags and Favorites, drawn as buttons with the page on screen lit and underlined, then Blur, the theme and the account at its right. Blur shows only on pages with pictures, and has its name back. On a phone the four places open in a panel from the side, behind a Menu button.
+- The search bar, under it on the media listings alone, holds the tag search, then a button that clears it, the saved searches, and at its right how many items to show. Every button in the two bars except the four places has a border.
+- The items with no tags are a search term, "untagged", in place of a button of their own: typing its first letters offers it first in the list. It stands alone, so picking it takes the chosen tags away, and picking a tag after it takes it away.
+- The tags chosen in the search, under a media item's "Add tags" and under the Account page's "Block a tag", sit inside the box again, in their categories' colors. The search's Search button and the media item's Add are joined to the box's end, with no list arrow; the Account page's box has no button, since each tag picked or removed takes effect at once. Search has its name beside its magnifier, and stays grayed out until a tag is chosen.
+- Breadcrumbs have their icons again. The "Gallery" crumb that led every page is gone: a page's crumbs show only the page it sits under.
+
+### Fixed
+
+- Pressing Enter in an empty tag search runs the search again, where it added the first tag in the list ("!"). The same Enter on the media page's and the Account page's tag pickers no longer picks that tag either.
+- Enter in a tag picker picks the first match even when the mouse has left the list.
+- A tag picker says "Searching…" from the first letter typed, where it said "No matching tags" until the search began.
+
 ## [8.2.0] - 2026-12-14
 
 ### Changed
@@ -451,7 +467,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.2.0...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.3.0...HEAD
+[8.3.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.2.0...v8.3.0
 [8.2.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.1.0...v8.2.0
 [8.1.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.0.1...v8.1.0
 [8.0.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.0.0...v8.0.1

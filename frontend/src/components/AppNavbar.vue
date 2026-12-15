@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import {
   KitButton,
   KitDialog,
+  KitDrawer,
   KitFormField,
   KitIconButton,
   KitMenu,
@@ -32,8 +33,8 @@ const toast = useToast()
 const auth = useAuthStore()
 const account = useAccountStore()
 
-/** Whether the folded links are open, below the width that shows them in the bar. */
-const linksOpen = ref(false)
+/** Whether the panel of places is open, on a screen too narrow to show them in the bar. */
+const placesOpen = ref(false)
 const selectedTags = ref<string[]>([])
 const perPage = ref(40)
 
@@ -75,7 +76,8 @@ const isFavoritesActive = computed(() => route.name === 'favorites')
 // would leave the per-page select and infinite-scroll toggle live and
 // clickable on /favorites (which has no pagination) and on the 404 page.
 const showBlurToggle = computed(() => route.meta.showBlur === true)
-const showViewMode = computed(() => route.meta.showViewMode === true)
+const signedInAs = computed(() => `Signed in as ${auth.user?.username ?? ''}`)
+const showSearchBar = computed(() => route.meta.showSearchBar === true)
 
 /**
  * Items-per-page and infinite scroll express one decision, so they are one
@@ -113,7 +115,7 @@ function navigateMedia() {
   // mounted at a scrolled infinite-scroll position.
   store.resetGallery()
   void router.push({ name: 'media', params: { page: 1, perPage: perPage.value } })
-  linksOpen.value = false
+  placesOpen.value = false
 }
 
 async function navigateRandom() {
@@ -134,6 +136,38 @@ async function navigateRandom() {
     toast.error("Couldn't load a random item", getErrorMessage(e))
   }
 }
+
+/**
+ * The app's places, in the bar or, on a phone, in a panel at the screen's side. Media is a
+ * real link that also starts the listing afresh; Random is an action, not a destination:
+ * there's no address to link to until the item has been picked.
+ */
+const places = computed(() => [
+  {
+    label: 'Media',
+    icon: 'fa-solid fa-images',
+    href: mediaHref.value,
+    current: isMediaActive.value,
+    go: (event: MouseEvent) => {
+      event.preventDefault()
+      navigateMedia()
+    },
+  },
+  {
+    label: 'Random',
+    icon: 'fa-solid fa-shuffle',
+    current: isRandomActive.value,
+    go: () => void navigateRandom(),
+  },
+  { label: 'Tags', icon: 'fa-solid fa-tags', to: { name: 'tags' }, current: isTagsActive.value },
+  {
+    label: 'Favorites',
+    icon: 'fa-solid fa-heart',
+    to: { name: 'favorites' },
+    current: isFavoritesActive.value,
+    count: favorites.count,
+  },
+])
 
 // Back here once signed in, unless "here" is the sign-in or sign-up page.
 const signInLink = computed(() => ({
@@ -211,27 +245,8 @@ function resetSearch() {
   void router.push({ name: 'media', params: { page: 1, perPage: perPage.value } })
 }
 
-const isUntaggedActive = computed(() => route.params.tags === 'untagged')
-
-function toggleUntagged() {
-  if (isUntaggedActive.value) {
-    resetSearch()
-    return
-  }
-  selectedTags.value = []
-  void router.push({
-    name: 'media-with-tags',
-    params: { page: 1, perPage: perPage.value, tags: 'untagged' },
-  })
-}
-
 function onPerPageChange() {
-  if (isUntaggedActive.value) {
-    void router.push({
-      name: 'media-with-tags',
-      params: { page: 1, perPage: perPage.value, tags: 'untagged' },
-    })
-  } else if (selectedTags.value.length > 0) {
+  if (selectedTags.value.length > 0) {
     void router.push({
       name: 'media-with-tags',
       params: { page: 1, perPage: perPage.value, tags: selectedTags.value.join(',') },
@@ -243,14 +258,14 @@ function onPerPageChange() {
 
 // Sync auth state and route params on navigation
 router.afterEach((to) => {
-  linksOpen.value = false
-  if (to.params.tags && to.params.tags !== 'untagged') {
-    const tagsParam = to.params.tags as string
-    selectedTags.value = tagsParam
+  placesOpen.value = false
+  // The search on screen, "untagged" among its terms, is the box's.
+  if (typeof to.params.tags === 'string' && to.params.tags !== '') {
+    selectedTags.value = to.params.tags
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean)
-  } else if (!to.name?.toString().includes('with-tags') || to.params.tags === 'untagged') {
+  } else if (!to.name?.toString().includes('with-tags')) {
     selectedTags.value = []
   }
   if (to.params.perPage !== '') {
@@ -264,145 +279,138 @@ router.afterEach((to) => {
 </script>
 
 <template>
-  <nav class="app-nav" :class="{ 'is-scrolled': scrolled }" aria-label="main-menu">
-    <KitIconButton
-      label="Menu"
-      variant="plain"
-      class="app-nav-burger"
-      :aria-expanded="linksOpen"
-      aria-controls="app-nav-links"
-      @click="linksOpen = !linksOpen"
-    >
-      <font-awesome-icon :icon="linksOpen ? 'fa-solid fa-xmark' : 'fa-solid fa-bars'" />
-    </KitIconButton>
-
-    <!-- Only the destinations fold behind the menu button. -->
-    <div id="app-nav-links" class="app-nav-links" :class="{ 'is-open': linksOpen }">
-      <a
-        :href="mediaHref"
-        class="app-nav-link"
-        :aria-current="isMediaActive ? 'page' : undefined"
-        @click.prevent="navigateMedia"
-      >
-        <font-awesome-icon icon="fa-solid fa-images" />
-        Media
-      </a>
-
-      <!-- An action, not a destination: there's no URL to link to until the
-           random item has been fetched. -->
-      <button
-        type="button"
-        class="app-nav-link"
-        :class="{ 'is-current': isRandomActive }"
-        @click="navigateRandom"
-      >
-        <font-awesome-icon icon="fa-solid fa-shuffle" />
-        Random
-      </button>
-
-      <RouterLink
-        :to="{ name: 'tags' }"
-        class="app-nav-link"
-        :aria-current="isTagsActive ? 'page' : undefined"
-      >
-        <font-awesome-icon icon="fa-solid fa-tags" />
-        Tags
-      </RouterLink>
-
-      <RouterLink
-        :to="{ name: 'favorites' }"
-        class="app-nav-link"
-        :aria-current="isFavoritesActive ? 'page' : undefined"
-      >
-        <font-awesome-icon icon="fa-solid fa-heart" />
-        Favorites
-        <span v-if="favorites.count > 0" class="app-nav-count">{{ favorites.count }}</span>
-      </RouterLink>
-    </div>
-
-    <TagSearchInput
-      v-model="selectedTags"
-      class="app-nav-search"
-      @search="searchWithTags"
-      @reset="resetSearch"
-    />
-
-    <div class="app-nav-tools">
-      <KitIconButton
-        label="Show untagged media"
-        variant="plain"
-        :pressed="isUntaggedActive"
-        @click="toggleUntagged"
-      >
-        <font-awesome-icon icon="fa-solid fa-ban" />
-      </KitIconButton>
-
-      <!-- In the bar at every width: it's the one control you reach for in a hurry. -->
-      <KitIconButton
-        v-if="showBlurToggle"
-        label="Blur thumbnails"
-        variant="plain"
-        :pressed="store.blurThumbnails"
-        @click="store.toggleBlur()"
-      >
-        <template #default="{ pressed }">
-          <font-awesome-icon :icon="pressed ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'" />
+  <header class="app-header" :class="{ 'is-scrolled': scrolled }">
+    <nav class="app-nav" aria-label="main-menu">
+      <!-- Too narrow for the places in the bar, they open in a panel at the screen's side. -->
+      <KitDrawer v-model:open="placesOpen" title="Menu" side="start">
+        <template #trigger>
+          <KitIconButton label="Menu" variant="secondary" class="app-nav-burger">
+            <font-awesome-icon icon="fa-solid fa-bars" />
+          </KitIconButton>
         </template>
-      </KitIconButton>
+        <div class="app-nav-panel">
+          <KitButton
+            v-for="place in places"
+            :key="place.label"
+            variant="plain"
+            class="app-nav-place"
+            :href="place.href"
+            :to="place.to"
+            :aria-current="place.current ? 'page' : undefined"
+            @click="place.go?.($event)"
+          >
+            <template #icon><font-awesome-icon :icon="place.icon" /></template>
+            {{ place.label }}
+            <span v-if="place.count" class="app-nav-count">{{ place.count }}</span>
+          </KitButton>
+        </div>
+      </KitDrawer>
 
-      <div v-if="showViewMode" class="app-nav-viewmode">
-        <KitSelect v-model="viewMode" :options="VIEW_MODES" aria-label="How many items to show" />
+      <div class="app-nav-places">
+        <KitButton
+          v-for="place in places"
+          :key="place.label"
+          variant="plain"
+          class="app-nav-place"
+          :href="place.href"
+          :to="place.to"
+          :aria-current="place.current ? 'page' : undefined"
+          @click="place.go?.($event)"
+        >
+          <template #icon><font-awesome-icon :icon="place.icon" /></template>
+          {{ place.label }}
+          <span v-if="place.count" class="app-nav-count">{{ place.count }}</span>
+        </KitButton>
       </div>
 
-      <KitMenu v-if="showSearches" label="Saved searches">
-        <template #trigger-icon><font-awesome-icon icon="fa-solid fa-bookmark" /></template>
-        <KitMenuItem
-          v-for="search in account.searches"
-          :key="search.searchId"
-          :to="searchLink(search)"
+      <!-- Blur, where the page shows pictures, then what is the reader's own. -->
+      <div class="app-nav-end">
+        <KitButton
+          v-if="showBlurToggle"
+          title="Blur thumbnails"
+          :pressed="store.blurThumbnails"
+          @click="store.toggleBlur()"
         >
-          <template #icon><font-awesome-icon icon="fa-solid fa-magnifying-glass" /></template>
-          {{ search.name }}
-        </KitMenuItem>
-        <KitMenuItem v-if="currentQuery" @select="openSaveSearch">
-          <template #icon><font-awesome-icon icon="fa-regular fa-bookmark" /></template>
-          Save this search…
-        </KitMenuItem>
-      </KitMenu>
+          <template #icon="{ pressed }">
+            <font-awesome-icon :icon="pressed ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye'" />
+          </template>
+          Blur
+        </KitButton>
 
-      <ThemeMenu />
+        <ThemeMenu />
 
-      <!-- The account's destinations and sign-out live behind one menu, so the nav doesn't
-           change shape when you sign in and Sign out isn't the loudest thing on screen. -->
-      <KitMenu v-if="auth.isSignedIn" :label="`Signed in as ${auth.user?.username ?? ''}`">
-        <template #trigger-icon><font-awesome-icon icon="fa-solid fa-user" /></template>
-        <KitMenuItem :to="{ name: 'account' }">
-          <template #icon><font-awesome-icon icon="fa-solid fa-user-gear" /></template>
-          Account
-        </KitMenuItem>
-        <template v-if="auth.isAdmin">
-          <KitMenuItem :to="{ name: 'upload' }">
-            <template #icon><font-awesome-icon icon="fa-solid fa-cloud-arrow-up" /></template>
-            Upload
+        <!-- The account's destinations and sign-out live behind one menu, so the nav doesn't
+             change shape when you sign in and Sign out isn't the loudest thing on screen. -->
+        <KitMenu v-if="auth.isSignedIn" :label="signedInAs">
+          <template #trigger>
+            <KitIconButton :label="signedInAs" variant="secondary">
+              <font-awesome-icon icon="fa-solid fa-user" />
+            </KitIconButton>
+          </template>
+          <KitMenuItem :to="{ name: 'account' }">
+            <template #icon><font-awesome-icon icon="fa-solid fa-user-gear" /></template>
+            Account
           </KitMenuItem>
-          <KitMenuItem :to="{ name: 'duplicates' }">
-            <template #icon><font-awesome-icon icon="fa-solid fa-clone" /></template>
-            Duplicates
+          <template v-if="auth.isAdmin">
+            <KitMenuItem :to="{ name: 'upload' }">
+              <template #icon><font-awesome-icon icon="fa-solid fa-cloud-arrow-up" /></template>
+              Upload
+            </KitMenuItem>
+            <KitMenuItem :to="{ name: 'duplicates' }">
+              <template #icon><font-awesome-icon icon="fa-solid fa-clone" /></template>
+              Duplicates
+            </KitMenuItem>
+            <KitMenuItem :to="{ name: 'users' }">
+              <template #icon><font-awesome-icon icon="fa-solid fa-users" /></template>
+              Users
+            </KitMenuItem>
+          </template>
+          <KitMenuItem @select="signOut">
+            <template #icon><font-awesome-icon icon="fa-solid fa-right-from-bracket" /></template>
+            Sign out
           </KitMenuItem>
-          <KitMenuItem :to="{ name: 'users' }">
-            <template #icon><font-awesome-icon icon="fa-solid fa-users" /></template>
-            Users
-          </KitMenuItem>
-        </template>
-        <KitMenuItem @select="signOut">
-          <template #icon><font-awesome-icon icon="fa-solid fa-right-from-bracket" /></template>
-          Sign out
-        </KitMenuItem>
-      </KitMenu>
-      <KitButton v-else :to="signInLink">
-        <template #icon><font-awesome-icon icon="fa-solid fa-right-to-bracket" /></template>
-        Sign in
-      </KitButton>
+        </KitMenu>
+        <KitButton v-else :to="signInLink">
+          <template #icon><font-awesome-icon icon="fa-solid fa-right-to-bracket" /></template>
+          Sign in
+        </KitButton>
+      </div>
+    </nav>
+
+    <!-- The search bar, on the media listings alone: what it holds acts on the listing. -->
+    <div v-if="showSearchBar" class="app-search-bar">
+      <div role="search" class="app-search">
+        <TagSearchInput
+          v-model="selectedTags"
+          class="app-nav-search"
+          @search="searchWithTags"
+          @reset="resetSearch"
+        >
+          <KitMenu v-if="showSearches" label="Saved searches">
+            <template #trigger>
+              <KitIconButton label="Saved searches" variant="secondary">
+                <font-awesome-icon icon="fa-solid fa-bookmark" />
+              </KitIconButton>
+            </template>
+            <KitMenuItem
+              v-for="search in account.searches"
+              :key="search.searchId"
+              :to="searchLink(search)"
+            >
+              <template #icon><font-awesome-icon icon="fa-solid fa-magnifying-glass" /></template>
+              {{ search.name }}
+            </KitMenuItem>
+            <KitMenuItem v-if="currentQuery" @select="openSaveSearch">
+              <template #icon><font-awesome-icon icon="fa-regular fa-bookmark" /></template>
+              Save this search…
+            </KitMenuItem>
+          </KitMenu>
+        </TagSearchInput>
+      </div>
+
+      <div class="app-nav-viewmode">
+        <KitSelect v-model="viewMode" :options="VIEW_MODES" aria-label="How many items to show" />
+      </div>
     </div>
 
     <KitDialog
@@ -423,77 +431,76 @@ router.afterEach((to) => {
         <KitTextField v-model="saveName" v-bind="field" maxlength="60" />
       </KitFormField>
     </KitDialog>
-  </nav>
+  </header>
 </template>
 
 <style scoped>
-/* Fixed over the top of every page. App.vue measures its height, which grows with a second
-   row on a narrow screen, into --navbar-h for what must clear it. */
-.app-nav {
+/* Fixed over the top of every page. App.vue measures its height, the search bar's with it on
+   the media listings, into --navbar-h for what must clear it. */
+.app-header {
   position: fixed;
   inset: 0 0 auto;
   z-index: 30;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--sp-1) var(--sp-2);
-  padding: var(--sp-1) var(--sp-2);
   border-bottom: 1px solid var(--border);
   background: var(--surface-1);
   font-size: var(--t-md);
 }
 
-/* With infinite scroll the artwork passes under this bar continuously. The bar
-   is opaque — never translucent, because nav labels would sit on a backdrop
-   whose contrast changes with whatever thumbnail is beneath. Separation comes
-   from elevation instead, and only once there is something to sit above. */
-.app-nav.is-scrolled {
+/* With infinite scroll the artwork passes under these bars continuously. They are opaque —
+   never translucent, because their words would sit on a backdrop whose contrast changes with
+   whatever thumbnail is beneath. Separation comes from elevation instead, and only once there
+   is something to sit above. */
+.app-header.is-scrolled {
   border-bottom-color: var(--border-strong);
   box-shadow: var(--shadow-2);
 }
 
-/* Folded, the links take a row of their own between the menu button and the search. */
-.app-nav-links {
+/* Two bars, each with one job: the navigation bar's places and the reader's own controls,
+   then on the media listings the search bar. */
+.app-nav,
+.app-search-bar {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-2);
+}
+
+.app-search-bar {
+  border-top: 1px solid var(--border);
+}
+
+.app-nav-places {
   display: none;
-  flex-basis: 100%;
-  flex-direction: column;
+  gap: var(--sp-1);
 }
 
-.app-nav-links.is-open {
+.app-nav-end {
   display: flex;
+  flex: none;
+  gap: var(--sp-1);
+  margin-inline-start: auto;
 }
 
-.app-nav-link {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-height: 2.75rem;
-  padding: 0 var(--sp-3);
-  border: 0;
-  border-radius: var(--r-md);
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
+/* A place is drawn as the bar's other buttons are, without their border. The page on screen
+   is lit and underlined, so it doesn't rest on the fill alone. */
+.app-nav-place[aria-current='page'] {
+  --kit-button-fill: var(--surface-3);
+  --kit-button-hover: var(--surface-3);
 
-.app-nav-link:hover {
-  background: var(--surface-2);
-  color: var(--text-1);
-}
-
-/* The current page is underlined as well as lit, so it doesn't rest on the
-   fill alone. */
-.app-nav-link[aria-current='page'],
-.app-nav-link.is-current {
-  background: var(--surface-3);
-  color: var(--text-1);
   font-weight: 550;
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
+}
+
+.app-nav-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.app-nav-panel .app-nav-place {
+  justify-content: flex-start;
 }
 
 .app-nav-count {
@@ -505,36 +512,46 @@ router.afterEach((to) => {
   font-variant-numeric: tabular-nums;
 }
 
-/* The search takes the room the rest leaves, so the tags picked sit beside its box where
-   there is some, and under it where there isn't. */
-.app-nav-search {
-  flex: 1 1 14rem;
+/* The search takes the bar's width, up to what a search needs. Its box gives way to the
+   buttons beside it down to 15rem, a little under the kit's own 18rem, so on a phone they
+   stay on its line; only on the narrowest, with a search chosen and saved searches, do they
+   drop under it, at the right. */
+.app-search {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 60rem;
 }
 
-.app-nav-tools {
-  display: flex;
-  flex: none;
-  gap: var(--sp-1);
-  align-items: center;
-  margin-inline-start: auto;
+.app-nav-search {
+  justify-content: flex-end;
+}
+
+.app-nav-search :deep(.kit-term-search__field) {
+  flex-basis: 15rem;
 }
 
 .app-nav-viewmode {
   display: none;
+  flex: none;
   width: 11rem;
+  margin-inline-start: auto;
 }
 
-@media (width >= 1024px) {
+@media (width >= 768px) {
   .app-nav-burger {
     display: none;
   }
 
-  .app-nav-links {
+  .app-nav-places {
     display: flex;
-    flex: none;
-    flex-direction: row;
   }
 
+  .app-nav-search {
+    flex-wrap: nowrap;
+  }
+}
+
+@media (width >= 1024px) {
   .app-nav-viewmode {
     display: block;
   }

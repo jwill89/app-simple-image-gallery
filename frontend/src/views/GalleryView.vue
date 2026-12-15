@@ -611,7 +611,9 @@ function onCardClick(id: number) {
 
 <template>
   <div>
-    <KitPageHeader :title="headerTitle" :description="headerMeta" :crumbs="crumbs" />
+    <KitPageHeader :title="headerTitle" :description="headerMeta" :crumbs="crumbs">
+      <template #crumb-icon><font-awesome-icon icon="fa-solid fa-images" /></template>
+    </KitPageHeader>
 
     <KitLoadingState v-if="loading" class="page-loading" />
 

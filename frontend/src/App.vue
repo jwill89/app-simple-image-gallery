@@ -48,9 +48,9 @@ onMounted(() => {
   // Signed in from an earlier visit: who, and their lists and settings.
   void auth.restore()
 
-  // The navbar is fixed over the page and grows with a second row, so its height is
-  // measured for what must clear it: the page itself, the toasts, and an element
-  // scrolled into view.
+  // The navbar is fixed over the page, and grows with the search bar on the media
+  // listings and with the tags chosen there, so its height is measured for what must
+  // clear it: the page itself, the toasts, and an element scrolled into view.
   const bar: unknown = navbar.value?.$el
   if (bar instanceof HTMLElement) {
     resizeObserver = new ResizeObserver(() => {

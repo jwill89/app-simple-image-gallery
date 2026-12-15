@@ -20,7 +20,7 @@ import { useAccountStore } from '../stores/account'
 import { useGalleryStore } from '../stores/gallery'
 import type { SavedSearch } from '../types'
 import SignInGate from '../components/SignInGate.vue'
-import TagMultiSelect from '../components/TagMultiSelect.vue'
+import TagTermSearch from '../components/TagTermSearch.vue'
 import AccountPasskeys from '../components/AccountPasskeys.vue'
 
 const api = useApi()
@@ -66,23 +66,22 @@ async function changePassword() {
 }
 
 // ── Blocked tags ─────────────────────────────────────────────────────
-// The picker's chips are the blocked tags: adding one blocks it, removing one
+// The picker's chips are the blocked tags, by name: adding one blocks it, removing one
 // unblocks it.
-const blockedIds = computed(() => account.blockedTags.map((t) => t.tagId))
+const blockedNames = computed(() => account.blockedTags.map((t) => t.tagName))
 
-async function onBlockedChange(ids: number[]) {
-  const before = new Set(blockedIds.value)
-  const after = new Set(ids)
+async function onBlockedChange(names: string[]) {
+  const after = new Set(names)
   try {
-    for (const id of after) {
-      const tag = gallery.tagById(id)
-      if (!before.has(id) && tag) {
+    for (const name of names) {
+      const tag = gallery.tagByName(name)
+      if (!blockedNames.value.includes(name) && tag) {
         await account.block(tag)
       }
     }
-    for (const id of before) {
-      if (!after.has(id)) {
-        await account.unblock(id)
+    for (const tag of [...account.blockedTags]) {
+      if (!after.has(tag.tagName)) {
+        await account.unblock(tag.tagId)
       }
     }
   } catch (e) {
@@ -188,10 +187,11 @@ async function deleteAccount() {
           description="Media carrying any of these tags is left out of your listings, searches and random picks. Opening one directly asks before showing it."
         >
           <KitFormField v-slot="field" label="Block a tag">
-            <TagMultiSelect
-              :model-value="blockedIds"
+            <TagTermSearch
+              :model-value="blockedNames"
               v-bind="field"
               placeholder="Search for a tag..."
+              no-submit
               @update:model-value="onBlockedChange"
             />
           </KitFormField>
