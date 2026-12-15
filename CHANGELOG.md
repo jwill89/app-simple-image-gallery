@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.2.0] - 2026-12-14
+
 ### Changed
 
 - The ring around whatever has keyboard focus is darker on light pages and lighter on dark ones, so it stands out more.
@@ -23,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A table's actions are buttons at the end of each row, in place of a menu.
 - The Upload page refuses a file that is too large or of a kind the gallery doesn't take as soon as it is chosen, saying why, instead of when the upload runs.
 - A category's color is chosen from a set of options the arrow keys move through.
-- The full-size view swipes between pictures on a touch screen.
+- The full-size view zooms into a picture, up to four times, under a pinch, a double tap or a double click, or a trackpad's pinch, and a drag moves the zoomed picture; its Full size button shows the picture at its own size.
 - File sizes and the day an account joined are written as the rest of the pages write them, in the page's language: "3.4 MB", "512 bytes", "Dec 14, 2026".
 - Pages load less styling: the stylesheet every page downloads is about a quarter of its old size compressed (20 KB, down from 86 KB), now that the old CSS framework, Bulma, is gone.
 
@@ -449,7 +451,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.1.0...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.2.0...HEAD
+[8.2.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.1.0...v8.2.0
 [8.1.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.0.1...v8.1.0
 [8.0.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.0.0...v8.0.1
 [8.0.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v7.3.0...v8.0.0
