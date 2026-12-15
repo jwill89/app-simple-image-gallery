@@ -1,24 +1,25 @@
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount, watch, computed } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount, watch, computed } from 'vue'
 import {
+  KitAlert,
+  KitButton,
+  KitCheckbox,
+  KitDataTable,
   KitDialog,
-  KitErrorState,
-  KitLoadingState,
+  KitFormField,
   KitPageHeader,
+  KitSelect,
+  KitTextField,
+  useToast,
 } from '@jwill89/shared-components-vue'
+import type { KitColumn } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
-import { useTagSearch } from '../composables/useTagSearch'
+import { useListAddress } from '../composables/useListAddress'
 import { useGalleryStore } from '../stores/gallery'
 import { endpoints } from '../api/endpoints'
 import type { Tag } from '../types'
-import {
-  getTextClassById,
-  getCategoryClassById,
-  getCategoryNameById,
-} from '../constants/categories'
-import PaginationBar from '../components/PaginationBar.vue'
-import AppMenu from '../components/AppMenu.vue'
-import AppMenuItem from '../components/AppMenuItem.vue'
+import { getCategoryClassById, getCategoryNameById } from '../constants/categories'
+import TagPicker from '../components/TagPicker.vue'
 import { useAuthStore } from '../stores/auth'
 
 /** Wait this long after a keystroke before asking the server. */
@@ -26,6 +27,7 @@ const INPUT_DELAY_MS = 150
 
 const api = useApi()
 const store = useGalleryStore()
+const toast = useToast()
 
 const auth = useAuthStore()
 // Editing is an admin's.
@@ -34,127 +36,72 @@ const authenticated = computed(() => auth.isAdmin)
 /** A row of the list: a tag with its counts (GET /tags?include=counts). */
 type CountedTag = Tag & { mediaCount: number; implicationCount: number }
 
+const SORTABLE = ['tagName', 'categoryName', 'mediaCount'] as const
+type SortKey = (typeof SORTABLE)[number]
+const PAGE_SIZES = [10, 25, 50, 100]
+
+const columns = computed<KitColumn<CountedTag>[]>(() => [
+  { key: 'tagName', label: 'Tag', rowHeader: true, sortable: true },
+  {
+    key: 'categoryName',
+    label: 'Category',
+    sortable: true,
+    text: (tag) => getCategoryNameById(tag.categoryId),
+  },
+  { key: 'mediaCount', label: 'Media', sortable: true, align: 'end' },
+  { key: 'implicationCount', label: 'Implies', align: 'end' },
+  ...(authenticated.value
+    ? [{ key: 'actions', label: 'Actions', hideLabel: true, align: 'end' } as const]
+    : []),
+])
+
 // One page of the list, searched, sorted and paged by the server: the gallery
 // has thousands of tags, too many to fetch whole and sort here.
-const pagedTags = ref<CountedTag[]>([])
-const totalTags = ref(0)
-const totalPages = ref(1)
-const loading = ref(false)
-const searchQuery = ref('')
-// Default to most-used first — more useful on a management view than the
-// symbols-first alphabetical order.
-const sortKey = ref<'tagName' | 'categoryName' | 'mediaCount'>('mediaCount')
-const sortAsc = ref(false)
-const currentPage = ref(1)
-const pageSize = ref(25)
-
-// Modal & Form state
-const showFormModal = ref(false)
-const formMode = ref<'new' | 'edit'>('new')
-const formTagName = ref('')
-const formCategoryId = ref<number | string>('')
-const formEditTag = ref<CountedTag | null>(null)
-const formHelp = ref('')
-const formHelpClass = ref('')
-const formLoading = ref(false)
-
-// Migrate modal state
-const showMigrateModal = ref(false)
-const migrateSourceTag = ref<CountedTag | null>(null)
-const migrateTargetSearch = ref('')
-const migrateTargetId = ref<number | null>(null)
-const migrateHelp = ref('')
-const migrateHelpClass = ref('')
-const migrateLoading = ref(false)
-
-// Delete modal state
-const showDeleteModal = ref(false)
-const deleteTargetTag = ref<CountedTag | null>(null)
-const deleteMigrateFirst = ref(false)
-const deleteMigrateTargetSearch = ref('')
-const deleteMigrateTargetId = ref<number | null>(null)
-const deleteHelp = ref('')
-const deleteHelpClass = ref('')
-const deleteLoading = ref(false)
-/** What deleting the tag takes away. */
-const deleteDescription = computed(() => {
-  const count = deleteTargetTag.value?.mediaCount ?? 0
-  const items = `${count.toLocaleString()} media item${count === 1 ? '' : 's'}`
-  return `${count === 0 ? 'No media has it.' : `It comes off ${items}.`} It can't be undone.`
+const list = useListAddress({
+  sortable: SORTABLE,
+  // Most used first, which is more use on a management view than the
+  // symbols-first alphabetical order.
+  sort: { key: 'mediaCount', direction: 'descending' },
+  pageSizes: PAGE_SIZES,
+  pageSize: 25,
 })
-
-const migrateTargetOptions = useTagSearch(migrateTargetSearch, () =>
-  migrateSourceTag.value ? [migrateSourceTag.value.tagId] : [],
-)
-const deleteMigrateTargetOptions = useTagSearch(deleteMigrateTargetSearch, () =>
-  deleteTargetTag.value ? [deleteTargetTag.value.tagId] : [],
-)
-
-function toggleSort(key: typeof sortKey.value) {
-  if (sortKey.value === key) {
-    sortAsc.value = !sortAsc.value
-  } else {
-    sortKey.value = key
-    sortAsc.value = true
-  }
-}
-
-function sortIcon(key: string) {
-  if (sortKey.value !== key) {
-    return 'fa-solid fa-sort'
-  }
-  return sortAsc.value ? 'fa-solid fa-sort-up' : 'fa-solid fa-sort-down'
-}
-
-function ariaSort(key: string): 'ascending' | 'descending' | 'none' {
-  if (sortKey.value !== key) {
-    return 'none'
-  }
-  return sortAsc.value ? 'ascending' : 'descending'
-}
-
-/** Why the last load failed; null when it didn't. */
-const loadError = ref<string | null>(null)
+const tags = ref<CountedTag[]>([])
+const total = ref(0)
+const loading = ref(false)
+/** Why the last load failed; undefined when it didn't. */
+const loadError = ref<string>()
 let loadSeq = 0
 
-async function loadTags(showSpinner = true) {
-  if (showSpinner) {
-    loading.value = true
-  }
-  loadError.value = null
+async function loadTags() {
+  loading.value = true
   // Only the latest request's answer counts; an earlier one may arrive later.
   const seq = ++loadSeq
   try {
-    const { data, total } = await api.getPage<Tag[]>(
+    const { data, total: count } = await api.getPage<Tag[]>(
       endpoints.tags.list({
-        filter: searchQuery.value.trim(),
-        sort: sortKey.value,
-        direction: sortAsc.value ? 'asc' : 'desc',
-        limit: pageSize.value,
-        offset: (currentPage.value - 1) * pageSize.value,
+        filter: list.search.trim(),
+        sort: list.sort?.key as SortKey | undefined,
+        direction: list.sort?.direction === 'descending' ? 'desc' : 'asc',
+        limit: list.pageSize,
+        offset: (list.page - 1) * list.pageSize,
         include: 'counts',
       }),
     )
     if (seq !== loadSeq) {
       return
     }
-    pagedTags.value = (data ?? []).map((tag) => ({
+    tags.value = (data ?? []).map((tag) => ({
       ...tag,
       mediaCount: tag.mediaCount ?? 0,
       implicationCount: tag.implicationCount ?? 0,
     }))
-    totalTags.value = total ?? pagedTags.value.length
-    totalPages.value = Math.max(1, Math.ceil(totalTags.value / pageSize.value))
-    // Past the end (the last tag on the last page went): show the new last page.
-    if (currentPage.value > totalPages.value) {
-      currentPage.value = totalPages.value
-    }
+    total.value = count ?? tags.value.length
+    loadError.value = undefined
   } catch (e) {
-    if (seq !== loadSeq) {
-      return
+    if (seq === loadSeq) {
+      loadError.value = getErrorMessage(e)
+      tags.value = []
     }
-    loadError.value = getErrorMessage(e)
-    pagedTags.value = []
   } finally {
     if (seq === loadSeq) {
       loading.value = false
@@ -162,688 +109,370 @@ async function loadTags(showSpinner = true) {
   }
 }
 
-watch([currentPage, pageSize, sortKey, sortAsc], () => void loadTags(false))
-
 let searchTimer: ReturnType<typeof setTimeout> | undefined
-watch(searchQuery, () => {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    // A new search starts from its first page (the page watcher then loads it).
-    if (currentPage.value !== 1) {
-      currentPage.value = 1
-    } else {
-      void loadTags(false)
-    }
-  }, INPUT_DELAY_MS)
-})
+watch(
+  () => [list.sort?.key, list.sort?.direction, list.page, list.pageSize, list.search] as const,
+  (now, before) => {
+    clearTimeout(searchTimer)
+    const typed = now[4].trim() !== before[4].trim()
+    searchTimer = setTimeout(() => void loadTags(), typed ? INPUT_DELAY_MS : 0)
+  },
+)
 
-function openNewTagModal() {
-  resetForm()
-  showFormModal.value = true
+/** The list and the pickers' tags, after a change to one. */
+function changed() {
+  void loadTags()
+  void store.refreshTags()
 }
 
-function editTag(tag: CountedTag) {
-  formMode.value = 'edit'
-  formEditTag.value = tag
-  formTagName.value = tag.tagName
-  formCategoryId.value = tag.categoryId
-  formHelp.value = `Editing: ${tag.tagName}`
-  formHelpClass.value = 'is-warning'
-  showFormModal.value = true
-}
+// ── A new tag, or an edited one ────────────────────────────
 
-function resetForm() {
-  formMode.value = 'new'
-  formEditTag.value = null
-  formTagName.value = ''
-  formCategoryId.value = ''
-  formHelp.value = ''
-  formHelpClass.value = ''
-}
+const showForm = ref(false)
+const editing = ref<CountedTag | null>(null)
+const form = reactive({ name: '', categoryId: undefined as number | undefined })
+const errors = reactive({ name: '', category: '', save: '' })
+const nameIsFree = ref(false)
+const saving = ref(false)
 
-function closeModal() {
-  showFormModal.value = false
-  resetForm()
+const categoryOptions = computed(() =>
+  store.categories.map((c) => ({ value: c.categoryId, label: c.categoryName })),
+)
+
+function openForm(tag: CountedTag | null) {
+  editing.value = tag
+  Object.assign(form, { name: tag?.tagName ?? '', categoryId: tag?.categoryId })
+  Object.assign(errors, { name: '', category: '', save: '' })
+  nameIsFree.value = false
+  showForm.value = true
 }
 
 /** An edit sends only what changed; a field left out stays as it is. */
 function changedFields(tag: CountedTag): { tagName?: string; categoryId?: number } {
-  const changes: { tagName?: string; categoryId?: number } = {}
-  if (formTagName.value !== tag.tagName) {
-    changes.tagName = formTagName.value
+  return {
+    ...(form.name === tag.tagName ? {} : { tagName: form.name }),
+    ...(form.categoryId === tag.categoryId ? {} : { categoryId: form.categoryId }),
   }
-  if (Number(formCategoryId.value) !== tag.categoryId) {
-    changes.categoryId = Number(formCategoryId.value)
-  }
-  return changes
 }
 
-async function submitForm() {
+async function saveTag() {
   // Strip leading hyphens — they conflict with the negative-tag search prefix convention
-  formTagName.value = formTagName.value.replace(/^-+/, '')
-
-  if (!formTagName.value.trim()) {
-    formHelp.value = 'Tag name cannot be empty.'
-    formHelpClass.value = 'is-danger'
+  form.name = form.name.replace(/^-+/, '').trim()
+  Object.assign(errors, {
+    name: form.name === '' ? 'Give the tag a name.' : '',
+    category: form.categoryId === undefined ? 'Choose a category.' : '',
+    save: '',
+  })
+  if (errors.name || errors.category) {
     return
   }
 
-  if (!formCategoryId.value) {
-    formHelp.value = 'Please select a category.'
-    formHelpClass.value = 'is-danger'
-    return
-  }
-
-  formLoading.value = true
+  saving.value = true
   try {
-    if (formMode.value === 'edit' && formEditTag.value !== null) {
-      const changes = changedFields(formEditTag.value)
+    if (editing.value) {
+      const changes = changedFields(editing.value)
       if (Object.keys(changes).length > 0) {
-        await api.patch<Tag>(endpoints.tags.byId(formEditTag.value.tagId), changes)
+        await api.patch<Tag>(endpoints.tags.byId(editing.value.tagId), changes)
       }
+      toast.success(`Saved the tag "${form.name}"`)
     } else {
       await api.post<Tag>(endpoints.tags.create, {
-        tagName: formTagName.value,
-        categoryId: Number(formCategoryId.value),
+        tagName: form.name,
+        categoryId: form.categoryId,
       })
+      toast.success(`Created the tag "${form.name}"`)
     }
-    closeModal()
-    await loadTags(false)
-    void store.refreshTags()
+    showForm.value = false
+    changed()
   } catch (e) {
     // The server says which field it refused (a taken name, say) and why.
-    formHelp.value =
-      getFieldError(e, 'tagName') ||
-      getFieldError(e, 'categoryId') ||
-      getErrorMessage(e, 'Error saving tag.')
-    formHelpClass.value = 'is-danger'
+    errors.name = getFieldError(e, 'tagName')
+    errors.category = getFieldError(e, 'categoryId')
+    errors.save = errors.name || errors.category ? '' : getErrorMessage(e)
   } finally {
-    formLoading.value = false
+    saving.value = false
   }
 }
 
-let tagNameTimer: ReturnType<typeof setTimeout> | undefined
-let tagNameSeq = 0
-
-function onTagNameInput() {
-  if (formMode.value === 'edit') {
-    return
-  }
-  clearTimeout(tagNameTimer)
-  tagNameTimer = setTimeout(() => void checkTagName(), INPUT_DELAY_MS)
-}
+let nameTimer: ReturnType<typeof setTimeout> | undefined
+let nameSeq = 0
+watch(
+  () => form.name,
+  () => {
+    clearTimeout(nameTimer)
+    nameIsFree.value = false
+    errors.name = ''
+    if (showForm.value && !editing.value) {
+      nameTimer = setTimeout(() => void checkName(), INPUT_DELAY_MS)
+    }
+  },
+)
 
 /** Whether the typed name is free, asked of the server (names compare without case). */
-async function checkTagName() {
-  const name = formTagName.value.trim()
-  const seq = ++tagNameSeq
-  if (!name) {
-    formHelp.value = ''
-    formHelpClass.value = ''
+async function checkName() {
+  const name = form.name.trim()
+  const seq = ++nameSeq
+  if (name === '') {
     return
   }
   try {
     const found = (await api.get<Tag[]>(endpoints.tags.list({ names: [name] }))) ?? []
-    if (seq !== tagNameSeq || formMode.value === 'edit') {
-      return
-    }
-    if (found.length > 0) {
-      formHelp.value = 'Tag already exists.'
-      formHelpClass.value = 'is-danger'
-    } else {
-      formHelp.value = 'Tag is available.'
-      formHelpClass.value = 'is-success'
+    if (seq === nameSeq && !editing.value && form.name.trim() === name) {
+      nameIsFree.value = found.length === 0
+      errors.name = found.length > 0 ? 'There is a tag with this name already.' : ''
     }
   } catch {
     // Saving says so if the name is taken; no hint is better than a wrong one.
-    if (seq === tagNameSeq) {
-      formHelp.value = ''
-    }
   }
 }
 
 onBeforeUnmount(() => {
   clearTimeout(searchTimer)
-  clearTimeout(tagNameTimer)
+  clearTimeout(nameTimer)
 })
 
-function openMigrateModal(tag: CountedTag) {
-  migrateSourceTag.value = tag
-  migrateTargetSearch.value = ''
-  migrateTargetId.value = null
-  migrateHelp.value = ''
-  migrateHelpClass.value = ''
-  showMigrateModal.value = true
+// ── Moving a tag's media to another tag ────────────────────
+
+const showMigrate = ref(false)
+const migrating = ref<CountedTag | null>(null)
+const migrateTo = ref<number | null>(null)
+const migrateError = ref('')
+const migrateBusy = ref(false)
+
+function openMigrate(tag: CountedTag) {
+  migrating.value = tag
+  migrateTo.value = null
+  migrateError.value = ''
+  showMigrate.value = true
 }
 
-function closeMigrateModal() {
-  showMigrateModal.value = false
-  migrateSourceTag.value = null
-}
-
-function selectMigrateTarget(tag: Tag) {
-  migrateTargetId.value = tag.tagId
-  migrateTargetSearch.value = tag.tagName
-}
-
-async function submitMigrate() {
-  if (!migrateTargetId.value || !migrateSourceTag.value) {
-    migrateHelp.value = 'Please select a target tag.'
-    migrateHelpClass.value = 'is-danger'
+async function migrateTag() {
+  if (!migrating.value) {
+    return
+  }
+  if (migrateTo.value === null) {
+    migrateError.value = 'Choose the tag to move the media to.'
     return
   }
 
-  migrateLoading.value = true
+  migrateBusy.value = true
   try {
-    await api.post(endpoints.tags.migrate(migrateSourceTag.value.tagId), {
-      targetTagId: migrateTargetId.value,
+    await api.post(endpoints.tags.migrate(migrating.value.tagId), {
+      targetTagId: migrateTo.value,
     })
-    closeMigrateModal()
-    await loadTags(false)
-    void store.refreshTags()
+    showMigrate.value = false
+    toast.success(`Migrated the tag "${migrating.value.tagName}"`)
+    changed()
   } catch (e) {
-    migrateHelp.value = getErrorMessage(e, 'Error migrating tag.')
-    migrateHelpClass.value = 'is-danger'
+    migrateError.value = getErrorMessage(e)
   } finally {
-    migrateLoading.value = false
+    migrateBusy.value = false
   }
 }
 
-function openDeleteModal(tag: CountedTag) {
-  deleteTargetTag.value = tag
-  deleteMigrateFirst.value = false
-  deleteMigrateTargetSearch.value = ''
-  deleteMigrateTargetId.value = null
-  deleteHelp.value = ''
-  deleteHelpClass.value = ''
-  showDeleteModal.value = true
-}
+// ── Deleting a tag ─────────────────────────────────────────
 
-function closeDeleteModal() {
-  showDeleteModal.value = false
-  deleteTargetTag.value = null
-}
-
-function selectDeleteMigrateTarget(tag: Tag) {
-  deleteMigrateTargetId.value = tag.tagId
-  deleteMigrateTargetSearch.value = tag.tagName
-}
-
-async function submitDelete() {
-  if (!deleteTargetTag.value) {
-    return
-  }
-
-  if (deleteMigrateFirst.value && !deleteMigrateTargetId.value) {
-    deleteHelp.value = 'Please select a tag to migrate to, or uncheck the migrate option.'
-    deleteHelpClass.value = 'is-danger'
-    return
-  }
-
-  deleteLoading.value = true
-  try {
-    const migrateToId = deleteMigrateFirst.value ? deleteMigrateTargetId.value : 0
-    await api.del(
-      migrateToId
-        ? endpoints.tags.deleteMigrateTo(deleteTargetTag.value.tagId, migrateToId)
-        : endpoints.tags.byId(deleteTargetTag.value.tagId),
-    )
-    closeDeleteModal()
-    await loadTags(false)
-    void store.refreshTags()
-  } catch (e) {
-    deleteHelp.value = getErrorMessage(e, 'Error deleting tag.')
-    deleteHelpClass.value = 'is-danger'
-  } finally {
-    deleteLoading.value = false
-  }
-}
-
-onMounted(() => {
-  void loadTags()
+const showDelete = ref(false)
+const removing = ref<CountedTag | null>(null)
+const moveFirst = ref(false)
+const moveTo = ref<number | null>(null)
+const moveError = ref('')
+const deleteError = ref('')
+const deleteBusy = ref(false)
+/** What deleting the tag takes away. */
+const deleteDescription = computed(() => {
+  const count = removing.value?.mediaCount ?? 0
+  const items = `${count.toLocaleString()} media item${count === 1 ? '' : 's'}`
+  return `${count === 0 ? 'No media has it.' : `It comes off ${items}.`} It can't be undone.`
 })
+
+function openDelete(tag: CountedTag) {
+  removing.value = tag
+  moveFirst.value = false
+  moveTo.value = null
+  moveError.value = ''
+  deleteError.value = ''
+  showDelete.value = true
+}
+
+async function deleteTag() {
+  if (!removing.value) {
+    return
+  }
+  deleteError.value = ''
+  moveError.value =
+    moveFirst.value && moveTo.value === null ? 'Choose the tag to move the media to.' : ''
+  if (moveError.value) {
+    return
+  }
+
+  deleteBusy.value = true
+  try {
+    const { tagId } = removing.value
+    await api.del(
+      moveFirst.value && moveTo.value !== null
+        ? endpoints.tags.deleteMigrateTo(tagId, moveTo.value)
+        : endpoints.tags.byId(tagId),
+    )
+    showDelete.value = false
+    toast.success(`Deleted the tag "${removing.value.tagName}"`)
+    changed()
+  } catch (e) {
+    deleteError.value = getErrorMessage(e)
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
+onMounted(loadTags)
 </script>
 
 <template>
-  <section class="section">
-    <div class="container is-wide">
-      <KitLoadingState v-if="loading" class="page-loading" />
-      <KitErrorState
-        v-else-if="loadError !== null"
-        title="Couldn't load the tags"
-        :message="loadError"
-        @retry="loadTags()"
-      />
-      <template v-else>
-        <KitPageHeader title="Tags" :description="`${totalTags.toLocaleString()} tags`">
-          <template v-if="authenticated" #actions>
-            <button type="button" class="button is-primary" @click="openNewTagModal">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
-              <span>New Tag</span>
-            </button>
-            <router-link class="button" :to="{ name: 'tag-categories' }">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-palette" /></span>
-              <span>Categories</span>
-            </router-link>
-            <router-link class="button" :to="{ name: 'danbooru-rules' }">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-file-import" /></span>
-              <span>Import Rules</span>
-            </router-link>
-          </template>
-        </KitPageHeader>
-
-        <!-- Search and page size -->
-        <div class="field is-grouped mb-4">
-          <div class="control is-expanded">
-            <input
-              v-model="searchQuery"
-              class="input"
-              type="text"
-              placeholder="Search tags..."
-              aria-label="Search tags"
-            />
-          </div>
-          <div class="control">
-            <div class="select">
-              <select v-model.number="pageSize" aria-label="Tags per page">
-                <option :value="10">10</option>
-                <option :value="25">25</option>
-                <option :value="50">50</option>
-                <option :value="100">100</option>
-              </select>
-            </div>
-          </div>
-        </div>
-
-        <!-- Tag Table -->
-        <div class="table-container">
-          <table class="table is-striped is-hoverable is-fullwidth">
-            <thead>
-              <tr>
-                <th :aria-sort="ariaSort('tagName')">
-                  <button type="button" class="sort-header" @click="toggleSort('tagName')">
-                    Tag <font-awesome-icon :icon="sortIcon('tagName')" />
-                  </button>
-                </th>
-                <th :aria-sort="ariaSort('categoryName')">
-                  <button type="button" class="sort-header" @click="toggleSort('categoryName')">
-                    Category <font-awesome-icon :icon="sortIcon('categoryName')" />
-                  </button>
-                </th>
-                <th :aria-sort="ariaSort('mediaCount')">
-                  <button type="button" class="sort-header" @click="toggleSort('mediaCount')">
-                    Media <font-awesome-icon :icon="sortIcon('mediaCount')" />
-                  </button>
-                </th>
-                <th>Implies</th>
-                <th v-if="authenticated" class="has-text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="tag in pagedTags" :key="tag.tagId">
-                <td>
-                  <span class="tag is-medium" :class="getCategoryClassById(tag.categoryId)">
-                    {{ tag.tagName }}
-                  </span>
-                </td>
-                <td>
-                  <span class="has-text-weight-semibold">{{
-                    getCategoryNameById(tag.categoryId)
-                  }}</span>
-                </td>
-                <td>
-                  <router-link
-                    v-if="tag.mediaCount > 0"
-                    class="has-text-link"
-                    :to="{
-                      name: 'media-with-tags',
-                      params: { page: 1, perPage: 40, tags: tag.tagName },
-                    }"
-                  >
-                    {{ tag.mediaCount }}
-                  </router-link>
-                  <span v-else>0</span>
-                </td>
-                <td>
-                  <router-link
-                    v-if="tag.implicationCount > 0"
-                    :to="{ name: 'tag-implications', params: { tagId: tag.tagId } }"
-                    class="has-text-link"
-                  >
-                    {{ tag.implicationCount }}
-                  </router-link>
-                  <router-link
-                    v-else
-                    :to="{ name: 'tag-implications', params: { tagId: tag.tagId } }"
-                    class="has-text-grey-light"
-                  >
-                    0
-                  </router-link>
-                </td>
-                <!-- One menu instead of three filled buttons per row: at 25
-                     rows those would be 75 saturated chips, making the
-                     least-used control the loudest thing on the page. -->
-                <td v-if="authenticated" class="row-actions">
-                  <AppMenu :label="`Actions for ${tag.tagName}`">
-                    <AppMenuItem icon="fa-solid fa-pen" @select="editTag(tag)">Edit</AppMenuItem>
-                    <AppMenuItem
-                      icon="fa-solid fa-arrow-right-arrow-left"
-                      @select="openMigrateModal(tag)"
-                      >Migrate…</AppMenuItem
-                    >
-                    <AppMenuItem icon="fa-solid fa-trash" danger @select="openDeleteModal(tag)"
-                      >Delete…</AppMenuItem
-                    >
-                  </AppMenu>
-                </td>
-              </tr>
-              <tr v-if="pagedTags.length === 0">
-                <td :colspan="authenticated ? 5 : 4" class="has-text-centered">No tags found.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Below 768px the table becomes a list. As a table it would produce
-             132px rows, because the Actions column squeezes to 56px and stacks
-             its buttons vertically — 242px off the right edge, where you can't
-             see the thing setting the row height. -->
-        <ul class="tag-list">
-          <li v-for="tag in pagedTags" :key="tag.tagId" class="tag-list-row">
-            <div class="tag-list-main">
-              <span class="tag" :class="getCategoryClassById(tag.categoryId)">
-                {{ tag.tagName }}
-              </span>
-              <span class="tag-list-meta">
-                {{ getCategoryNameById(tag.categoryId) }} ·
-                <router-link
-                  :to="{
-                    name: 'media-with-tags',
-                    params: { page: 1, perPage: 40, tags: tag.tagName },
-                  }"
-                  >{{ tag.mediaCount.toLocaleString() }} media</router-link
-                >
-                ·
-                <router-link :to="{ name: 'tag-implications', params: { tagId: tag.tagId } }"
-                  >{{ tag.implicationCount }} implies</router-link
-                >
-              </span>
-            </div>
-            <AppMenu v-if="authenticated" :label="`Actions for ${tag.tagName}`">
-              <AppMenuItem icon="fa-solid fa-pen" @select="editTag(tag)">Edit</AppMenuItem>
-              <AppMenuItem icon="fa-solid fa-arrow-right-arrow-left" @select="openMigrateModal(tag)"
-                >Migrate…</AppMenuItem
-              >
-              <AppMenuItem icon="fa-solid fa-trash" danger @select="openDeleteModal(tag)"
-                >Delete…</AppMenuItem
-              >
-            </AppMenu>
-          </li>
-          <li v-if="pagedTags.length === 0" class="tag-list-empty">No tags found.</li>
-        </ul>
-
-        <!-- The same pager as the media grid, which jumps to any page rather than
-             stepping one at a time. -->
-        <PaginationBar
-          v-if="totalPages > 1"
-          class="mt-4"
-          :current-page="currentPage"
-          :total-pages="totalPages"
-          @navigate="currentPage = $event"
-        />
+  <div>
+    <KitPageHeader title="Tags">
+      <template v-if="authenticated" #actions>
+        <KitButton variant="primary" @click="openForm(null)">
+          <template #icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+          New tag
+        </KitButton>
+        <KitButton :to="{ name: 'tag-categories' }">
+          <template #icon><font-awesome-icon icon="fa-solid fa-palette" /></template>
+          Categories
+        </KitButton>
+        <KitButton :to="{ name: 'danbooru-rules' }">
+          <template #icon><font-awesome-icon icon="fa-solid fa-file-import" /></template>
+          Import rules
+        </KitButton>
       </template>
+    </KitPageHeader>
 
-      <KitDialog
-        :open="showFormModal"
-        :title="formMode === 'edit' ? 'Edit Tag' : 'New Tag'"
-        :submit-label="formMode === 'edit' ? 'Save Changes' : 'Create Tag'"
-        :busy="formLoading"
-        @update:open="closeModal"
-        @submit="submitForm"
-      >
-        <div class="field">
-          <label class="label" for="tag-name">Tag Name</label>
-          <div class="control has-icons-left">
-            <input
-              id="tag-name"
-              v-model="formTagName"
-              class="input"
-              :class="formHelpClass"
-              type="text"
-              placeholder="Enter tag name"
-              @input="onTagNameInput"
-            />
-            <span class="icon is-left">
-              <font-awesome-icon icon="fa-solid fa-tag" />
-            </span>
-          </div>
-          <p v-if="formHelp" class="help" :class="formHelpClass">
-            {{ formHelp }}
-          </p>
+    <KitDataTable
+      v-model:search="list.search"
+      v-model:sort="list.sort"
+      v-model:page="list.page"
+      v-model:page-size="list.pageSize"
+      :rows="tags"
+      :columns="columns"
+      row-key="tagId"
+      label="Tags"
+      :total="total"
+      :page-sizes="PAGE_SIZES"
+      page-size-label="Tags on a page"
+      searchable
+      search-label="Search tags"
+      :count-text="(count) => `${count.toLocaleString()} tag${count === 1 ? '' : 's'}`"
+      :loading="loading"
+      :error="loadError"
+      error-title="Couldn't load the tags"
+      empty-title="No tags yet"
+      no-match-title="No tags found"
+      stack-below="40rem"
+      @retry="loadTags"
+    >
+      <template #cell-tagName="{ row }">
+        <span class="tag-chip" :class="getCategoryClassById(row.categoryId)">
+          {{ row.tagName }}
+        </span>
+      </template>
+      <template #cell-mediaCount="{ row }">
+        <router-link
+          v-if="row.mediaCount > 0"
+          class="cell-link"
+          :to="{
+            name: 'media-with-tags',
+            params: { page: 1, perPage: 40, tags: row.tagName },
+          }"
+          :aria-label="`${row.mediaCount.toLocaleString()} media tagged ${row.tagName}`"
+          >{{ row.mediaCount.toLocaleString() }}</router-link
+        >
+        <span v-else>0</span>
+      </template>
+      <template #cell-implicationCount="{ row }">
+        <router-link
+          class="cell-link"
+          :to="{ name: 'tag-implications', params: { tagId: row.tagId } }"
+          :aria-label="`${row.implicationCount} implied by ${row.tagName}`"
+          >{{ row.implicationCount }}</router-link
+        >
+      </template>
+      <template #cell-actions="{ row }">
+        <div class="row-actions">
+          <KitButton variant="plain" size="small" @click="openForm(row)">
+            Edit <span class="visually-hidden">{{ row.tagName }}</span>
+          </KitButton>
+          <KitButton variant="plain" size="small" @click="openMigrate(row)">
+            Migrate <span class="visually-hidden">{{ row.tagName }}</span>
+          </KitButton>
+          <KitButton variant="plain" size="small" @click="openDelete(row)">
+            Delete <span class="visually-hidden">{{ row.tagName }}</span>
+          </KitButton>
         </div>
-        <div class="field">
-          <label class="label" for="tag-category">Category</label>
-          <div class="control">
-            <div class="select is-fullwidth">
-              <select id="tag-category" v-model="formCategoryId">
-                <option value="">Select a Category</option>
-                <option
-                  v-for="cat in store.categories"
-                  :key="cat.categoryId"
-                  :value="cat.categoryId"
-                >
-                  {{ cat.categoryName }}
-                </option>
-              </select>
-            </div>
-          </div>
-        </div>
-      </KitDialog>
+      </template>
+    </KitDataTable>
 
-      <KitDialog
-        :open="showMigrateModal"
-        title="Migrate Tag"
-        :description="`Migrate all items tagged with &quot;${migrateSourceTag?.tagName ?? ''}&quot; to another tag. Items that already have the target tag will simply have the source tag removed.`"
-        submit-label="Migrate"
-        :busy="migrateLoading"
-        @update:open="closeMigrateModal"
-        @submit="submitMigrate"
+    <KitDialog
+      v-model:open="showForm"
+      :title="editing ? 'Edit tag' : 'New tag'"
+      :submit-label="editing ? 'Save' : 'Create tag'"
+      :busy="saving"
+      @submit="saveTag"
+    >
+      <KitFormField
+        v-slot="field"
+        label="Name"
+        :hint="nameIsFree ? 'No other tag has this name.' : undefined"
+        :error="errors.name"
+        required
       >
-        <div class="field">
-          <label class="label" for="migrate-target-search">Target Tag</label>
-          <div class="control">
-            <input
-              id="migrate-target-search"
-              v-model="migrateTargetSearch"
-              class="input"
-              type="text"
-              placeholder="Search for target tag..."
-            />
-          </div>
-          <div v-if="migrateTargetOptions.length > 0" class="dropdown-list">
-            <button
-              v-for="t in migrateTargetOptions"
-              :key="t.tagId"
-              class="dropdown-item"
-              :class="{ 'is-active': migrateTargetId === t.tagId }"
-              type="button"
-              @click="selectMigrateTarget(t)"
-            >
-              <span :class="getTextClassById(t.categoryId)">{{ t.tagName }}</span>
-              <span class="tag is-small ml-2" :class="getCategoryClassById(t.categoryId)">{{
-                getCategoryNameById(t.categoryId)
-              }}</span>
-            </button>
-          </div>
-        </div>
-        <p v-if="migrateHelp" class="help" :class="migrateHelpClass">
-          {{ migrateHelp }}
-        </p>
-      </KitDialog>
+        <KitTextField v-model="form.name" v-bind="field" autocomplete="off" />
+      </KitFormField>
+      <KitFormField v-slot="field" label="Category" :error="errors.category" required>
+        <KitSelect v-model="form.categoryId" v-bind="field" :options="categoryOptions" />
+      </KitFormField>
+      <KitAlert v-if="errors.save" tone="error" title="Couldn't save the tag" live>
+        {{ errors.save }}
+      </KitAlert>
+    </KitDialog>
 
-      <KitDialog
-        :open="showDeleteModal"
-        :title="`Delete the tag &quot;${deleteTargetTag?.tagName ?? ''}&quot;?`"
-        :description="deleteDescription"
-        alert
-        danger
-        submit-label="Delete"
-        :busy="deleteLoading"
-        @update:open="closeDeleteModal"
-        @submit="submitDelete"
+    <KitDialog
+      v-model:open="showMigrate"
+      :title="`Migrate the tag &quot;${migrating?.tagName ?? ''}&quot;`"
+      description="Every item with this tag gets the one you choose instead. The tag itself stays."
+      submit-label="Migrate"
+      :busy="migrateBusy"
+      @submit="migrateTag"
+    >
+      <KitFormField v-slot="field" label="Move its media to" :error="migrateError" required>
+        <TagPicker
+          v-model="migrateTo"
+          v-bind="field"
+          :leave-out="migrating ? [migrating.tagId] : []"
+        />
+      </KitFormField>
+    </KitDialog>
+
+    <KitDialog
+      v-model:open="showDelete"
+      :title="`Delete the tag &quot;${removing?.tagName ?? ''}&quot;?`"
+      :description="deleteDescription"
+      alert
+      danger
+      submit-label="Delete"
+      :busy="deleteBusy"
+      @submit="deleteTag"
+    >
+      <KitCheckbox v-model="moveFirst">Give its media another tag first</KitCheckbox>
+      <KitFormField
+        v-if="moveFirst"
+        v-slot="field"
+        label="Move its media to"
+        :error="moveError"
+        required
       >
-        <div class="field">
-          <label class="checkbox">
-            <input v-model="deleteMigrateFirst" type="checkbox" />
-            Migrate items to another tag before deleting
-          </label>
-        </div>
-        <div v-if="deleteMigrateFirst" class="field">
-          <label class="label" for="delete-migrate-target-search">Migrate To</label>
-          <div class="control">
-            <input
-              id="delete-migrate-target-search"
-              v-model="deleteMigrateTargetSearch"
-              class="input"
-              type="text"
-              placeholder="Search for target tag..."
-            />
-          </div>
-          <div v-if="deleteMigrateTargetOptions.length > 0" class="dropdown-list">
-            <button
-              v-for="t in deleteMigrateTargetOptions"
-              :key="t.tagId"
-              class="dropdown-item"
-              :class="{ 'is-active': deleteMigrateTargetId === t.tagId }"
-              type="button"
-              @click="selectDeleteMigrateTarget(t)"
-            >
-              <span :class="getTextClassById(t.categoryId)">{{ t.tagName }}</span>
-              <span class="tag is-small ml-2" :class="getCategoryClassById(t.categoryId)">{{
-                getCategoryNameById(t.categoryId)
-              }}</span>
-            </button>
-          </div>
-        </div>
-        <p v-if="deleteHelp" class="help" :class="deleteHelpClass">
-          {{ deleteHelp }}
-        </p>
-      </KitDialog>
-    </div>
-  </section>
+        <TagPicker v-model="moveTo" v-bind="field" :leave-out="removing ? [removing.tagId] : []" />
+      </KitFormField>
+      <KitAlert v-if="deleteError" tone="error" title="Couldn't delete the tag" live>
+        {{ deleteError }}
+      </KitAlert>
+    </KitDialog>
+  </div>
 </template>
-
-<style scoped>
-/* Sortable column headers as real buttons for keyboard operability. */
-.sort-header {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4em;
-  padding: 0;
-  margin: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-.sort-header:hover {
-  color: var(--text-1);
-}
-
-.row-actions {
-  text-align: right;
-  width: 3rem;
-}
-
-/* The menu trigger is quiet until the row is hovered or it takes focus, so a
-   page of 25 rows isn't 25 competing controls. */
-.row-actions :deep(.menu-trigger) {
-  opacity: 0;
-}
-
-tbody tr:hover .row-actions :deep(.menu-trigger),
-.row-actions :deep(.menu-trigger:focus-visible),
-.row-actions :deep(.menu-trigger[data-state='open']) {
-  opacity: 1;
-}
-
-.dropdown-list {
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-  max-height: 200px;
-  overflow-y: auto;
-  margin-top: var(--sp-1);
-}
-
-.dropdown-item {
-  border: none;
-  font: inherit;
-  display: flex;
-  align-items: center;
-  padding: var(--sp-2) var(--sp-3);
-  cursor: pointer;
-  font-size: var(--t-md);
-  color: var(--text-1);
-}
-
-.dropdown-item:hover,
-.dropdown-item.is-active {
-  background-color: var(--surface-2);
-}
-
-/* ── Mobile list ───────────────────────────────────────────
-   The table is unusable below ~768px: it overflows by 242px and its rows
-   inflate to 132px because of a column you can't even see. */
-.tag-list {
-  display: none;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-
-.tag-list-row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.tag-list-main {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
-
-.tag-list-meta {
-  font-size: var(--t-sm);
-  color: var(--text-3);
-}
-
-.tag-list-empty {
-  padding: var(--sp-4) 0;
-  text-align: center;
-  color: var(--text-3);
-}
-
-@media screen and (width <= 768px) {
-  .table-container {
-    display: none;
-  }
-
-  .tag-list {
-    display: block;
-  }
-
-  /* No hover on touch, so the trigger is always visible here. */
-  .tag-list :deep(.menu-trigger) {
-    opacity: 1;
-  }
-}
-</style>

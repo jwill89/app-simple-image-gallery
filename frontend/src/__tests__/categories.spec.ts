@@ -3,11 +3,8 @@ import { createPinia, setActivePinia } from 'pinia'
 import {
   VALID_COLORS,
   colorToTagClass,
-  colorToTextClass,
   getCategoryClassById,
-  getCategoryClassByName,
   getCategoryNameById,
-  getTextClassById,
 } from '../constants/categories'
 import { useGalleryStore, type TagCategory } from '../stores/gallery'
 
@@ -26,14 +23,12 @@ describe('categories helpers', () => {
     setActivePinia(createPinia())
   })
 
-  it('builds tag/text classes from a color', () => {
+  it('builds a tag class from a color', () => {
     expect(colorToTagClass('teal')).toBe('tag--teal')
-    expect(colorToTextClass('rose')).toBe('tag-text--rose')
   })
 
   it('falls back to neutral for empty colors', () => {
     expect(colorToTagClass('')).toBe('tag--neutral')
-    expect(colorToTextClass('')).toBe('tag-text--neutral')
   })
 
   it('falls back to neutral for colors outside the palette', () => {
@@ -42,7 +37,6 @@ describe('categories helpers', () => {
     // A row that holds a semantic state name must not emit a class that would
     // collide with the semantic palette.
     expect(colorToTagClass('danger')).toBe('tag--neutral')
-    expect(colorToTextClass('warning')).toBe('tag-text--neutral')
   })
 
   it('keeps the tag palette free of semantic state names', () => {
@@ -53,13 +47,11 @@ describe('categories helpers', () => {
     expect(VALID_COLORS).toContain('emerald')
   })
 
-  it('looks up a category class, text class and name from the store', () => {
+  it('looks up a category class and name from the store', () => {
     const store = useGalleryStore()
     store.categories = [category({ categoryId: 1, categoryName: 'Character', color: 'teal' })]
 
     expect(getCategoryClassById(1)).toBe('tag--teal')
-    expect(getCategoryClassByName('Character')).toBe('tag--teal')
-    expect(getTextClassById(1)).toBe('tag-text--teal')
     expect(getCategoryNameById(1)).toBe('Character')
   })
 
@@ -67,8 +59,6 @@ describe('categories helpers', () => {
     useGalleryStore()
 
     expect(getCategoryClassById(999)).toBe('tag--neutral')
-    expect(getCategoryClassByName('Nope')).toBe('tag--neutral')
-    expect(getTextClassById(999)).toBe('tag-text--neutral')
     expect(getCategoryNameById(999)).toBe('')
   })
 })

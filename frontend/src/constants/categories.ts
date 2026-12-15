@@ -47,10 +47,6 @@ export function colorToTagClass(color: string | null | undefined): string {
   return `tag--${normalize(color)}`
 }
 
-export function colorToTextClass(color: string | null | undefined): string {
-  return `tag-text--${normalize(color)}`
-}
-
 // ── Lookup helpers (use store data) ─────────────────────────
 
 function findCategory(predicate: (c: TagCategory) => boolean): TagCategory | undefined {
@@ -69,21 +65,4 @@ export function getCategoryClassById(categoryId: number): string {
 /** The name of the category with this ID, or '' when there is none. */
 export function getCategoryNameById(categoryId: number): string {
   return findCategory((c) => c.categoryId === categoryId)?.categoryName ?? ''
-}
-
-/**
- * Get the text class for a given category ID.
- */
-export function getTextClassById(categoryId: number): string {
-  const cat = findCategory((c) => c.categoryId === categoryId)
-  return colorToTextClass(cat?.color)
-}
-
-/**
- * Get the tag class for a given category name. A null/unknown name yields the
- * default class (categoryName can be null on tags whose category was removed).
- */
-export function getCategoryClassByName(categoryName: string | null | undefined): string {
-  const cat = findCategory((c) => c.categoryName === categoryName)
-  return colorToTagClass(cat?.color)
 }

@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue'
 import {
+  KitButton,
+  KitDataTable,
   KitDialog,
-  KitErrorState,
-  KitLoadingState,
+  KitFormField,
   KitPageHeader,
+  KitTextField,
   confirm,
   useToast,
 } from '@jwill89/shared-components-vue'
+import type { KitColumn } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
+import { MIN_PASSWORD, PASSWORD_REFUSED, PASSWORD_RULE } from '../constants/account'
 import { useAuthStore } from '../stores/auth'
 import type { User } from '../types'
 import SignInGate from '../components/SignInGate.vue'
@@ -18,16 +22,35 @@ const api = useApi()
 const auth = useAuthStore()
 const toast = useToast()
 
+const COLUMNS: KitColumn<User>[] = [
+  { key: 'username', label: 'Username', rowHeader: true, sortable: true },
+  {
+    key: 'role',
+    label: 'Role',
+    sortable: true,
+    text: (user) => (user.isAdmin ? 'Admin' : 'Member'),
+  },
+  {
+    key: 'createdAt',
+    label: 'Joined',
+    sortable: true,
+    text: (user) =>
+      user.createdAt === null ? 'Unknown' : new Date(user.createdAt).toLocaleDateString(),
+    sortValue: (user) => user.createdAt ?? '',
+  },
+  { key: 'actions', label: 'Actions', hideLabel: true, align: 'end' },
+]
+
 const users = ref<User[]>([])
 const loading = ref(false)
-const loadError = ref<string | null>(null)
+const loadError = ref<string>()
 
 async function loadUsers() {
   if (!auth.isAdmin) {
     return
   }
   loading.value = true
-  loadError.value = null
+  loadError.value = undefined
   try {
     users.value = (await api.get<User[]>(endpoints.users.all)) ?? []
   } catch (e) {
@@ -80,8 +103,8 @@ async function setPassword() {
   if (!user) {
     return
   }
-  if (newPassword.value.length < 8) {
-    passwordError.value = 'At least 8 characters.'
+  if (newPassword.value.length < MIN_PASSWORD) {
+    passwordError.value = PASSWORD_REFUSED
     return
   }
   settingPassword.value = true
@@ -123,111 +146,92 @@ async function deleteUser(user: User) {
     deleting.value = null
   }
 }
-
-function joined(user: User): string {
-  return user.createdAt === null ? 'unknown' : new Date(user.createdAt).toLocaleDateString()
-}
 </script>
 
 <template>
-  <section class="section">
-    <div class="container">
-      <SignInGate admin>
-        <KitPageHeader
-          title="Users"
-          :description="
-            users.length === 0
-              ? undefined
-              : `${users.length.toLocaleString()} account${users.length === 1 ? '' : 's'}`
-          "
-        />
-        <KitLoadingState v-if="loading && users.length === 0" class="page-loading" />
-        <KitErrorState
-          v-else-if="loadError !== null"
-          title="Couldn't load the accounts"
-          :message="loadError"
-          @retry="loadUsers"
-        />
-        <div v-else class="table-container">
-          <table class="table is-fullwidth is-hoverable">
-            <thead>
-              <tr>
-                <th>Username</th>
-                <th>Role</th>
-                <th>Joined</th>
-                <th><span class="is-sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="user in users" :key="user.id">
-                <td>
-                  {{ user.username }}
-                  <span v-if="isYou(user)" class="tag is-small ml-1">you</span>
-                </td>
-                <td>{{ user.isAdmin ? 'Admin' : 'Member' }}</td>
-                <td>{{ joined(user) }}</td>
-                <td class="actions">
-                  <button
-                    v-if="!isYou(user)"
-                    type="button"
-                    class="button is-small"
-                    @click="setAdmin(user, !user.isAdmin)"
-                  >
-                    {{ user.isAdmin ? 'Remove admin' : 'Make admin' }}
-                  </button>
-                  <button type="button" class="button is-small" @click="askPassword(user)">
-                    Set password
-                  </button>
-                  <button
-                    v-if="!isYou(user)"
-                    type="button"
-                    class="button is-small is-danger is-outlined"
-                    :class="{ 'is-loading': deleting === user.id }"
-                    :disabled="deleting === user.id"
-                    @click="deleteUser(user)"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p class="help">
-            An admin can't remove their own admin role or delete their own account. Another admin
-            does either from here.
-          </p>
-        </div>
+  <div>
+    <SignInGate admin>
+      <KitPageHeader
+        title="Users"
+        description="An admin can't remove their own admin role or delete their own account. Another admin does either from here."
+      />
 
-        <KitDialog
-          :open="passwordFor !== null"
-          :title="`New password for ${passwordFor?.username ?? ''}`"
-          description="They'll be signed out everywhere, and sign in with this one."
-          submit-label="Set password"
-          :busy="settingPassword"
-          @update:open="passwordFor = null"
-          @submit="setPassword"
-        >
-          <div>
-            <input
-              v-model="newPassword"
-              class="input"
-              type="password"
-              autocomplete="new-password"
-              aria-label="New password"
-            />
-            <p v-if="passwordError" class="help is-danger" role="alert">{{ passwordError }}</p>
+      <KitDataTable
+        :rows="users"
+        :columns="COLUMNS"
+        row-key="id"
+        label="Users"
+        :count-text="(count) => `${count.toLocaleString()} account${count === 1 ? '' : 's'}`"
+        :loading="loading"
+        :error="loadError"
+        error-title="Couldn't load the accounts"
+        stack-below="40rem"
+        @retry="loadUsers"
+      >
+        <template #cell-username="{ row }">
+          {{ row.username }}
+          <span v-if="isYou(row)" class="tag-chip tag--neutral">you</span>
+        </template>
+        <template #cell-actions="{ row }">
+          <div class="row-actions">
+            <KitButton
+              v-if="!isYou(row)"
+              variant="plain"
+              size="small"
+              :aria-label="
+                row.isAdmin ? `Remove admin from ${row.username}` : `Make admin: ${row.username}`
+              "
+              @click="setAdmin(row, !row.isAdmin)"
+            >
+              {{ row.isAdmin ? 'Remove admin' : 'Make admin' }}
+            </KitButton>
+            <KitButton
+              variant="plain"
+              size="small"
+              :aria-label="`Set password for ${row.username}`"
+              @click="askPassword(row)"
+            >
+              Set password
+            </KitButton>
+            <KitButton
+              v-if="!isYou(row)"
+              variant="plain"
+              size="small"
+              :loading="deleting === row.id"
+              :aria-label="`Delete ${row.username}`"
+              @click="deleteUser(row)"
+            >
+              Delete
+            </KitButton>
           </div>
-        </KitDialog>
-      </SignInGate>
-    </div>
-  </section>
-</template>
+        </template>
+      </KitDataTable>
 
-<style scoped>
-.actions {
-  display: flex;
-  gap: var(--sp-1);
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-</style>
+      <KitDialog
+        :open="passwordFor !== null"
+        :title="`New password for ${passwordFor?.username ?? ''}`"
+        description="They'll be signed out everywhere, and sign in with this one."
+        submit-label="Set password"
+        :busy="settingPassword"
+        @update:open="passwordFor = null"
+        @submit="setPassword"
+      >
+        <KitFormField
+          v-slot="field"
+          label="New password"
+          :hint="PASSWORD_RULE"
+          :error="passwordError"
+          required
+        >
+          <KitTextField
+            v-model="newPassword"
+            v-bind="field"
+            type="password"
+            revealable
+            autocomplete="new-password"
+          />
+        </KitFormField>
+      </KitDialog>
+    </SignInGate>
+  </div>
+</template>

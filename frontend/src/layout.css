@@ -1,11 +1,60 @@
 /* ═══════════════════════════════════════════════════════════
    Gallery — the pages' layout: object and helper classes
 
-   Each class is written when the first screen that needs it moves off
-   Bulma's columns, level and spacing helpers (plans/kit-rollout.md),
-   on tokens.css's scales. It is in no layer, so a helper on a kit
-   component wins over the kit's own style.
+   The pages lay out with these and the component kit; what is one of a
+   kind to a component is in its own scoped styles. Each class is here
+   because a page uses it, on tokens.css's scales. They are in no layer,
+   so a helper on a kit component wins over the kit's own style.
    ═══════════════════════════════════════════════════════════ */
+
+/* ── The app's frame ──────────────────────────────────────── */
+
+/* The navbar is fixed over the top, and the footer holds to the bottom of a short page. */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding-top: var(--navbar-h);
+}
+
+.app-main {
+  flex: 1 0 auto;
+  min-width: 0;
+}
+
+/* A page, centered, in the width its route names (router/index.ts): a list's unless the
+   route says otherwise. App.vue puts both classes on it. */
+.page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 84rem;
+  margin-inline: auto;
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.page-narrow {
+  max-width: 30rem;
+}
+
+.page-reading {
+  max-width: 51rem;
+}
+
+.page-wide {
+  max-width: 94rem;
+}
+
+/* The media fills a large display instead of stranding side margins, capped so tiles
+   don't sprawl on an ultrawide one. */
+.page-full {
+  max-width: 138rem;
+}
+
+@media (width >= 769px) {
+  .page {
+    padding: var(--sp-4) var(--sp-5);
+  }
+}
 
 /* A page waiting for its data. The spinner comes in late, so a quick load shows none. */
 .page-loading {
@@ -32,6 +81,119 @@
   }
 }
 
+/* ── Arranging ────────────────────────────────────────────── */
+
+/* One thing under another. */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.stack > * {
+  margin-block: 0;
+}
+
+.stack-tight {
+  gap: var(--sp-2);
+}
+
+.stack-loose {
+  gap: var(--sp-5);
+}
+
+/* Things side by side, as many to a line as fit. */
+.cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.cluster-spread {
+  justify-content: space-between;
+}
+
+.cluster-center {
+  justify-content: center;
+}
+
+/* Tags side by side. A removable one is drawn 2rem tall and pressed over 44 px, which the
+   gap between rows leaves room for. */
+.tag-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3) var(--sp-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* A table row's buttons, at its right end: one line where the table is one, and wrapping in a
+   phone's cards. */
+.row-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* A table cell that is all a link is pressed over 44 px, into the cell's own padding. */
+.cell-link {
+  display: inline-block;
+  box-sizing: border-box;
+  min-width: 2.75rem;
+  margin-block: calc(-1 * var(--sp-2));
+  padding-block: calc((2.75rem - 1lh) / 2);
+}
+
+/* Short records one under another, each with its buttons at its end. */
+.row-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-1) var(--sp-3);
+  min-height: 2.75rem;
+  padding-block: var(--sp-1);
+}
+
+.row-list > li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* Panels side by side where there is room for two. */
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+/* The wall of thumbnails. Tracks are `1fr`, not a fixed maximum: `auto-fill` counts them by
+   their maximum, so `minmax(150px, 200px)` would leave the remainder as a gutter, and one
+   column on a phone. */
+.media-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--sp-2);
+}
+
+@media (width >= 769px) {
+  .media-grid {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: var(--sp-3);
+  }
+}
+
 /* Infinite scroll's spinner, above or below the cards while a batch loads. */
 .loading-more {
   display: flex;
@@ -39,4 +201,80 @@
   padding: var(--sp-4);
   color: var(--text-2);
   font-size: var(--t-xl);
+}
+
+/* ── Type ─────────────────────────────────────────────────── */
+
+/* The heading of a part of a page that stands in no panel of its own. */
+.section-title {
+  margin: 0;
+  color: var(--text-1);
+  font-size: var(--t-lg);
+  font-weight: 650;
+  line-height: var(--lh-tight);
+}
+
+/* A small heading over a group of things. */
+.eyebrow {
+  margin: 0;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  font-size: var(--t-xs);
+  font-weight: 600;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+/* A page of text. */
+.prose {
+  max-width: 70ch;
+}
+
+.prose > * {
+  margin-block: 0;
+}
+
+.prose > * + * {
+  margin-block-start: var(--sp-3);
+}
+
+.prose > h2 {
+  margin-block-start: var(--sp-5);
+  font-size: var(--t-lg);
+  line-height: var(--lh-tight);
+}
+
+.prose > h2:first-child {
+  margin-block-start: 0;
+}
+
+.prose ul {
+  padding-inline-start: 1.25em;
+  list-style: disc;
+}
+
+.prose li + li {
+  margin-block-start: var(--sp-2);
+}
+
+/* A line or two of explanation, or an aside. */
+.note {
+  max-width: 70ch;
+  margin: 0;
+  color: var(--text-2);
+  font-size: var(--t-sm);
+}
+
+.text-danger {
+  color: var(--danger);
+}
+
+/* Read by a screen reader, never shown. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

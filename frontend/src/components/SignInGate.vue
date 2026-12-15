@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
-import { KitEmptyState } from '@jwill89/shared-components-vue'
+import { KitButton, KitEmptyState } from '@jwill89/shared-components-vue'
 import { useAuthStore } from '../stores/auth'
 
 /**
@@ -33,10 +33,10 @@ const signInLink = computed(() => ({ name: 'login', query: { redirect: route.ful
   >
     <template #icon><font-awesome-icon icon="fa-solid fa-lock" /></template>
     <template #actions>
-      <router-link :to="signInLink" class="button">
-        <span class="icon"><font-awesome-icon icon="fa-solid fa-right-to-bracket" /></span>
-        <span>Sign in</span>
-      </router-link>
+      <KitButton :to="signInLink">
+        <template #icon><font-awesome-icon icon="fa-solid fa-right-to-bracket" /></template>
+        Sign in
+      </KitButton>
     </template>
   </KitEmptyState>
 </template>

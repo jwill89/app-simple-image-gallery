@@ -125,7 +125,7 @@
     ui-monospace, 'SF Mono', 'Cascadia Mono', 'Segoe UI Mono', Menlo, Consolas, monospace;
 
   /* ── Chrome geometry ──────────────────────────────────── */
-  --navbar-h: 48px;
+  --navbar-h: 53px;
 }
 
 /* The reader's pick, from src/theme.ts. Bulma reads the same attribute for its

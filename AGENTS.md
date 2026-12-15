@@ -51,7 +51,7 @@ SaaS. Key features:
 | API docs | swagger-php 7 attributes → committed `backend/openapi.json`, served at `/api/openapi.json` and drawn at `/api/docs` by Swagger UI (`swagger-ui-dist`, from the build) |
 | Frontend | **Vue 3** (`<script setup>` + Composition API), TypeScript, [Pinia](https://pinia.vuejs.org/), Vue Router, `@simplewebauthn/browser` (passkeys) |
 | Build | **Vite** on Node **26+** (outputs to `frontend/dist`) |
-| Styling | **Bulma 1.x** components and layout helpers, which the component kit, [shared-components-vue](https://github.com/jwill89/shared-components-vue), is replacing screen by screen (`plans/kit-rollout.md`); the palette in `tokens.css` (light and dark through `light-dark()`), the kit's colors drawn from it in `kit-theme.css`, and the rest in `style.css`; Font Awesome Pro from the kit package `@awesome.me/kit-4f2bd9b614` through `<font-awesome-icon>` |
+| Styling | The component kit, [shared-components-vue](https://github.com/jwill89/shared-components-vue), for the controls, dialogs, menus, tables and page frames, laid out by `layout.css`'s object and helper classes; Bulma's stylesheet is still loaded under them until the kit rollout's last step (`plans/kit-rollout.md`, §14); the palette in `tokens.css` (light and dark through `light-dark()`), the kit's colors drawn from it in `kit-theme.css`, and the rest in `style.css`; Font Awesome Pro from the kit package `@awesome.me/kit-4f2bd9b614` through `<font-awesome-icon>` |
 | Tests | **Pest 5** (`backend/tests/`, in-memory SQLite) + **Vitest** (`frontend/src/__tests__/`, jsdom) + **Playwright** with axe (`frontend/e2e/`, the built SPA served through Laravel, under its real Content-Security-Policy) |
 | Shared tooling | **[shared-tooling](https://github.com/jwill89/shared-tooling)**, the submodule at `shared/`: lint, test, CI and deploy settings every project uses |
 
@@ -131,23 +131,26 @@ SaaS. Key features:
 │   │   ├── main.ts            # App bootstrap (theme first), global error handler, SW registration
 │   │   ├── theme.ts           # The color scheme: data-theme on <html>, the reader's pick remembered
 │   │   ├── storage.ts         # readPreference / writePreference: localStorage that never throws
-│   │   ├── csp.ts             # The page's Content-Security-Policy nonce (Turnstile's script, Reka's styles)
-│   │   ├── router/index.ts    # Routes (lazy-loaded views)
+│   │   ├── csp.ts             # The page's Content-Security-Policy nonce, for the style elements Reka adds
+│   │   ├── keys.ts            # takesArrows: whether the arrow keys belong to what a key press landed on
+│   │   ├── router/            # index.ts: the routes (lazy-loaded views); query.ts: numbers read from the address
 │   │   ├── stores/            # Pinia: gallery (tags/categories/totals/blur), auth, account
 │   │   │                      #   (blocked tags, saved searches), favorites (+ lists)
 │   │   ├── composables/       # useApi (fetch wrapper, problem details), useGalleryData, useMediaTags, usePrefetch,
-│   │   │                      #   useTurnstile (loads Cloudflare's script)
-│   │   ├── components/        # Reusable UI (GalleryCard, TagBadge, TagMultiSelect, ThemeMenu, AppLightbox…)
+│   │   │                      #   useTagSearch (a picker's matches), useListAddress (a table's state in the
+│   │   │                      #   address), useSignInForm (what sign-in and sign-up share)
+│   │   ├── components/        # Reusable UI (GalleryCard, TagBadge, TagPicker, TagMultiSelect, ThemeMenu…)
 │   │   ├── views/             # Route-level pages, PrivacyView and AccessibilityView among them
 │   │   ├── constants/         # categories.ts (color → CSS class helpers), uploads.ts (upload batching), paging.ts,
+│   │   │                      #   account.ts (the username and password rules, as the pages word them),
 │   │   │                      #   thumbnails.ts (thumbnail URLs + the prefetch message, shared with the worker)
 │   │   ├── sw/                # The service worker: sw.ts (events) + cache.ts (caching, prefetch); built to /sw.js
 │   │   ├── __tests__/         # Vitest specs (*.spec.ts): useApi, endpoints, stores, theme, storage, …
 │   │   ├── layers.css         # The cascade's layers: base (Bulma, Font Awesome, style.css), then kit
 │   │   ├── tokens.css         # The palette: every color token, light and dark
 │   │   ├── kit-theme.css      # The component kit's tokens, each set from one of the gallery's
-│   │   ├── layout.css         # Object and helper classes for the screens that have left Bulma
-│   │   └── style.css          # Custom styles and Bulma overrides, drawn from the tokens
+│   │   ├── layout.css         # The pages' layout: object and helper classes (the frame, stacks, clusters, type)
+│   │   └── style.css          # The gallery's own components' styles, and Bulma overrides until it goes
 │   └── dist/                  # Vite build output (gitignored); the deploy copies it into backend/public
 │
 ├── shared/                    # The shared-tooling submodule, pinned to a release tag (`task shared:update -- vX.Y.Z`)
@@ -522,7 +525,7 @@ Keep these invariants when editing auth or routes:
   minutes, answers once, and belongs to the account it was made for. A passkey belongs to
   `APP_URL`'s host and is checked against `GALLERY_ALLOWED_ORIGINS`. Signing in with one skips
   Turnstile but counts against the login limit; a refused one is `401 PasskeyNotAccepted`.
-- **The Content-Security-Policy** is enforced on every page: `default-src 'self'; script-src 'self' 'nonce-…' https://challenges.cloudflare.com; style-src 'self' 'nonce-…'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src https://challenges.cloudflare.com`, with a fresh 128-bit nonce on every answer and never `'unsafe-inline'`. The build writes `__CSP_NONCE__` wherever a nonce goes (`html.cspNonce` in `vite.config.ts`: every script and link tag, and a `<meta property="csp-nonce">`), and `SpaController` replaces it; the page reads it back (`src/csp.ts`) for Turnstile's script and, through Reka's `ConfigProvider` at the app's root, for the style elements Reka adds. `/api/docs` has its own policy (Swagger UI's files, `img-src 'self' data:` for its icons). The only other host is Turnstile's, which the privacy page (`/privacy`) names; a new third party is added to the policy, the privacy page and `e2e/privacy.spec.ts` together. `GALLERY_CSP_REPORT_ONLY=true` turns the policy to report-only without a deploy (docs/ops.md, When the policy blocks something).
+- **The Content-Security-Policy** is enforced on every page: `default-src 'self'; script-src 'self' 'nonce-…' https://challenges.cloudflare.com; style-src 'self' 'nonce-…'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src https://challenges.cloudflare.com`, with a fresh 128-bit nonce on every answer and never `'unsafe-inline'`. The build writes `__CSP_NONCE__` wherever a nonce goes (`html.cspNonce` in `vite.config.ts`: every script and link tag, and a `<meta property="csp-nonce">`), and `SpaController` replaces it; the kit's Turnstile widget reads it back for Cloudflare's script, and `src/csp.ts` gives it, through Reka's `ConfigProvider` at the app's root, to the style elements Reka adds. `/api/docs` has its own policy (Swagger UI's files, `img-src 'self' data:` for its icons). The only other host is Turnstile's, which the privacy page (`/privacy`) names; a new third party is added to the policy, the privacy page and `e2e/privacy.spec.ts` together. `GALLERY_CSP_REPORT_ONLY=true` turns the policy to report-only without a deploy (docs/ops.md, When the policy blocks something).
 - **Only `public/` is served.** `.env`, the code, the data folders and `backups/` sit beside it, out of reach. A path that can only name a file (under `/assets/`, `/api-docs/`, `/media/full/`, `/media/thumbs/`, or a top-level name with a static extension) that isn't there is a 404, from `.htaccess` and again from the fallback route, never the SPA page that Cloudflare would cache as the file; every other path outside `/api` gets the page.
 
 ---
@@ -553,22 +556,23 @@ Keep these invariants when editing auth or routes:
   `gallery.listingsChanged()`: the count reloads, and a kept-alive `GalleryView` loads its page
   again when it is next on screen. Admin-only controls read `auth.isAdmin`; a page that needs an
   account or an admin wraps itself in `SignInGate` (`admin`), which offers a sign-in that comes
-  back. Sign-up and sign-in render `TurnstileWidget` when `GET /auth/config` gives a site key,
-  and reset it after every try (a Turnstile token passes once).
-- **Passkeys** go through `composables/usePasskeys.ts` (`@simplewebauthn/browser` asks the
+  back. Sign-up and sign-in render the kit's `KitTurnstileWidget` when `GET /auth/config` gives a
+  site key (`useSignInForm`), and reset it after every try (a Turnstile token passes once).
+- **Passkeys** go through the kit's `usePasskeys()` (`@simplewebauthn/browser` asks the
   browser). The login page has a "Sign in with a passkey" button and offers saved passkeys in the
   username field's autofill (`autocomplete="username webauthn"`), a request that waits until
-  one is picked; asking with the button cancels it, and leaving the page does too
-  (`cancelPasskeyRequest`). A closed prompt (`passkeyCanceled`) is not an error. The Account
-  page lists them (`AccountPasskeys`).
+  one is picked; asking with the button cancels it, and leaving the page does too. A closed
+  prompt answers nothing and is not an error. The Account page lists them in `KitPasskeyList`
+  (`AccountPasskeys`).
 - **The app never loads every tag.** There are thousands. `knownTags` holds the tags seen so far
-  (by id), from searches and lookups: a picker searches the server (`store.searchTags`, or
-  `useTagSearch` for a plain input), and a chip or a breadcrumb looks its tag up with
+  (by id), from searches and lookups: a picker is a `KitCombobox` that searches the server as
+  you type (`useTagSearch`, behind `TagPicker` for one tag and `TagMultiSelect` for several),
+  and a chip or a breadcrumb looks its tag up with
   `tagById`/`tagByName` after `loadTagsById`/`loadTagsByName`, in batches of 100. The Tags page
-  pages, filters and sorts on the server (`GET /tags?include=counts&limit&offset…`).
-- **Feedback**: a *toast* is the kit's `useToast()`, which works outside a component too (the global error handler, a store), and an *alert* is `KitAlert` (a warning on one section of a page, the upload's summary). A toast's title says what happened, with no period ("Couldn't rename the list"), and its detail is the server's own message (`getErrorMessage(e)`) or what to do next; its tone sets how long it stays, and one with an action (Undo) stays until it is used or dismissed. The shared rule that wording fitting either is a toast, said once, came from here: a dialog showed a green banner while an identical toast slid in beside it. Bulma's `.notification` is intentionally left unstyled so ad-hoc banners cannot creep back. Field validation sits beside its input on `.help.is-danger`.
+  pages, filters and sorts on the server (`GET /tags?include=counts&limit&offset…`, §13).
+- **Feedback**: a *toast* is the kit's `useToast()`, which works outside a component too (the global error handler, a store), and an *alert* is `KitAlert` (a warning on one section of a page, the upload's summary). A toast's title says what happened, with no period ("Couldn't rename the list"), and its detail is the server's own message (`getErrorMessage(e)`) or what to do next; its tone sets how long it stays, and one with an action (Undo) stays until it is used or dismissed. The shared rule that wording fitting either is a toast, said once, came from here: a dialog showed a green banner while an identical toast slid in beside it. Bulma's `.notification` is intentionally left unstyled so ad-hoc banners cannot creep back. A field's label, hint and error come from `KitFormField`, the error under its input.
 - **A page that loads its data has four states**: `KitLoadingState` with `class="page-loading"` (in `layout.css`: the spinner comes in late, so a quick load shows none), `KitErrorState` with the server's message and a retry, `KitEmptyState`, and the data. A failed load says so there and raises no toast; the failed state comes before the empty one, or a failed load reads as "nothing here". A view keeps the reason in `loadError`, null when the load went well.
-- **What sits over what:** dialogs 50 (an alert dialog 51), the app's own menus and the tag picker's list 62, toasts 60, the kit's tooltips 70, the lightbox 70/71, over the navbar's 30. The toasts sit at the top right, the navbar's height down (`--kit-toast-inset-top`), so they cover the buttons of a page that has its own there: the media page gives a run of tag removals one toast with one Undo, since each would stay until dismissed and a stack of them would cover the tags.
+- **What sits over what:** dialogs and the lightbox 50 (an alert dialog 51), toasts 60, the kit's menus, lists of options and tooltips 70, over the navbar's 30. The toasts sit at the top right, the navbar's height down (`--kit-toast-inset-top`), so they cover the buttons of a page that has its own there: the media page gives a run of tag removals one toast with one Undo, since each would stay until dismissed and a stack of them would cover the tags.
 - **API calls** go through `composables/useApi.ts` (`get/post/put/patch/del/upload`), using paths from
   `api/endpoints.ts`. The browser sends the session cookie with each request; `useApi` keeps no
   token. It reads every failure's problem details into a structured `ApiError` (`status`, `code`
@@ -598,13 +602,19 @@ Keep these invariants when editing auth or routes:
   goes on with `GET /media?cursor=` from each batch's `nextCursor`, so items added meanwhile
   don't repeat ones above; scrolling up still loads numbered pages. The next batch is requested
   as soon as the one before it arrives, and reaching the sentinel uses that request.
+  A table's search, order and page live in the address (`useListAddress`), so a reload, Back or
+  a shared link comes back to the same view; the address holds nothing else.
 - **Which navbar controls a route supports is declared on the route**, via `meta.showBlur` and
   `meta.showViewMode` (typed in `router/index.ts`). Add the flags when you add a route; don't
   reintroduce a chain of negations in `AppNavbar` — that's how the per-page select ended up live
   on `/favorites` (which has no pagination) and on the 404 page.
 - **Styling**: the palette is `tokens.css` (`--surface-*`, `--text-*`, `--border*`, the semantic and
-  tag colors), with the `--t-*` type scale and the `--sp-*` space scale, and the Bulma component overrides
-  are in `style.css`, written against those tokens — no raw color outside `tokens.css`. Every text
+  tag colors), with the `--t-*` type scale and the `--sp-*` space scale. The pages lay out with
+  `layout.css`, one stylesheet of object and helper classes (css.md, With object classes: the
+  page frame, stacks, clusters, grids and type), each there because a page uses it; what is one
+  of a kind to a screen is in its scoped styles, and the gallery's own components' styles (and
+  Bulma's overrides, until it goes) are in `style.css`, all written against those tokens — no
+  raw color outside `tokens.css`. Every text
   pair reaches AAA contrast in both schemes, which `e2e/contrast.spec.ts` measures from the live
   theme; a pair added to the palette is added to it. Chrome is deliberately neutral; there is no brand accent.
   **Three palettes are kept strictly apart**: chrome (grays), semantic (`--danger`/`--success`/
@@ -612,22 +622,23 @@ Keep these invariants when editing auth or routes:
   used to store Bulma state names — Artist was `danger` — so a tag chip and the delete button were
   the same red; migration `20260805000000` moved them to the `tag--<hue>` namespace. Never wire a
   category to a semantic color. `constants/categories.ts` maps a category's `color` to
-  `tag--<hue>` / `tag-text--<hue>`; keep its `VALID_COLORS` in sync with
+  `tag--<hue>`; keep its `VALID_COLORS` in sync with
   `TagCategory::COLORS` (backend).
 - **The cascade** is in layers (`layers.css`, the first stylesheet `main.ts` imports): `base` holds Bulma, Font Awesome's stylesheet and `style.css`, `kit` the component kit's styles over them, and what is in neither beats both: components' scoped styles, `layout.css` and the tokens. `style.css` shares Bulma's layer because Bulma's heavier selectors win some of the contests between them (a table's stripes, the corners of joined buttons, a tag's size in a list) and the screens are drawn with that result; moved out of the layer, it would win them all. A scoped rule now always beats Bulma and `style.css`, however light its selector, so one that must still lose to them is written in `@layer base` (`AccountView`'s width). Layers turn `!important` around: the base layer's beats everything.
 - **Bulma's reset reaches into the kit** where the kit counts on the browser's own styles, since a layer beats only what another layer sets: `style.css` gives `h1` and `h2` their bold back, and lets an `svg`'s own size stand. A kit component that draws wrong here but not on the kit's own site is most likely this; the two rules go with Bulma.
+- **A few rules in `style.css` stand in for the kit**, each saying why: a menu item that is a link takes the text's color, as one that is a button does (`a.kit-option-list__item`), and a tag chip or `code` keeps its own width in a phone's stacked table cell, which the kit lays out as a grid. Each goes once the kit does it itself.
 - **The component kit** (`@jwill89/shared-components-vue`) is installed from a release's file by URL, so a later release is taken by installing its file. It draws no color of its own: `kit-theme.css` sets each of its color tokens from one of `tokens.css`'s, `kitTheme.spec.ts` fails on one left out, misspelled or not from the palette, and `contrast.spec.ts` measures every pair the kit names. `App.vue` mounts its toast, confirm and lightbox hosts once: a second toast host would be a second landmark named "Notifications (F8)", which axe refuses. It pins Reka UI to one version, and `package.json` holds the gallery to the same one (§10).
 - **Interactive primitives** come from the kit first, then from [Reka UI](https://reka-ui.com), never hand-rolled: the hand-rolled modals, menus and listboxes had no focus trap, no Escape handling and no `aria-modal`.
   - A dialog is `KitDialog`. One with fields takes a `submit-label`, which makes its body a form (Enter sends it) and its footer Cancel and that button; a button isn't grayed out while the form is incomplete, and pressing it says what is missing. One that destroys something adds `alert` and `danger`.
   - A destructive question with no fields is `await confirm({ title, message, confirmLabel, danger: true })`. It closes on the answer, so the button that asked shows the work under way.
   - An icon-only button's tip is `KitTooltip`, and the button keeps its own `aria-label`.
-  - Not moved to the kit yet (`plans/kit-rollout.md`, step 7), on Reka in `components/`: `AppMenu`/`AppMenuItem`, `AppLightbox`, `TagMultiSelect` (Combobox), `PaginationBar` (Pagination) and the navbar's `Toolbar` + `Toggle`.
-- **⚠ Scoped styles cannot reach portalled content.** Reka renders Combobox and DropdownMenu
-  content through a Teleport, and Vue has no element on this side of that boundary to
-  stamp the `data-v-*` scope id onto — so every rule in a `<style scoped>` block silently fails to
-  match and the surface renders transparent, unbordered and `z-index: auto`. It looks exactly like
-  a z-index bug. **Styles for portalled surfaces go in `style.css`** (see the "Portalled overlay
-  surfaces" section there). Dialog is the exception: its parts do carry the scope id.
+  - A menu is `KitMenu`, a list's pages `KitPagination`, a list of records `KitDataTable`, a picker `KitCombobox` with its own search, the lightbox the kit's (`KitLightboxHost` in `App.vue`), and the upload's files come through `KitFileField`.
+- **⚠ Scoped styles cannot reach portalled content.** The kit renders its menus', selects' and
+  comboboxes' content through a Teleport (Reka's), and Vue has no element on this side of that
+  boundary to stamp the `data-v-*` scope id onto — so every rule in a `<style scoped>` block
+  silently fails to match. **Styles for portalled surfaces go in `style.css`.** Dialog is the
+  exception: its parts do carry the scope id. The same goes for a class given to a kit component
+  whose root is no one element of its own (`KitSelect`): wrap it in an element of the page's.
 - **Shared UI**: `KitPageHeader` on every page with a title (its `description` holds the count or the page's one line of explanation, `#actions` its buttons, and `crumbs` the page it sits under, only where that is a real page: Tags over its categories, import rules and implications, Media over a search), `StatRow`, `TagCategoryLegend`.
 - **Thumbnails**: derive from `fileName` by stripping the extension →
   `/media/thumbs/<base>.webp` (1x) and `/media/thumbs/<base>@2x.webp` (2x, used in `srcset`).
@@ -753,7 +764,7 @@ Keep these invariants when editing auth or routes:
   it meets one. `php.ini` keeps PHP's default
   `max_file_uploads = 20`. Past 20 files PHP drops the rest of a request, and past `post_max_size`
   the whole body, before the app sees it. So the upload page sends files in batches of at most
-  20 files and 100 MB, and doesn't send a file over 100 MB at all (`constants/uploads.ts`, mirroring
+  20 files and 100 MB, and refuses a file over 100 MB as it is chosen (`constants/uploads.ts`, mirroring
   those settings: change both together). `UploadController::MAX_FILE_SIZE` still says 500 MB, but
   PHP's 100 MB applies first.
 - **`ffmpeg` and `ffprobe` must be on the PATH** for thumbnails and video metadata (they run
@@ -836,7 +847,7 @@ Keep these invariants when editing auth or routes:
   a CSP refusal, every third party a page loads must be named on the privacy page, a new
   account must keep a favorite across a reload, and an admin must be able to upload a picture,
   settle a duplicate either way and change an account's role. The specs find elements
-  by role and name, never by a Bulma class, so they hold when the component kit replaces Bulma.
+  by role and name, never by a CSS class, and so held unchanged through the move onto the component kit.
   They check a page with `axeFindings` (`e2e/fixtures.ts`), which waits for its transitions to
   finish first, and an admin's spec takes its `test` from `e2e/admin.ts`, whose `pictures` and
   `member` fixtures remove what they add, since other specs count the contract fixture's items.
@@ -978,11 +989,11 @@ Each holds for the reason it gives; [shared/standards/](shared/standards/README.
 - **Uploads.** An upload keeps its own file name (made safe, with `_1`, `_2` on a clash) and its original bytes, never a random name or a re-encoded image: the media are the owner's collected originals, matched to Danbooru by the original file's MD5, which re-encoding would change, and found in the media folder by their names (security.md, Input and output).
 - **The queue unit's restart.** `deploy/gallery-queue.service` restarts with `Restart=always`, not `on-failure`, because `--max-time` ends the worker with status 0 every hour, which `on-failure` would not start again (deploy-and-ops.md, Services and systemd).
 - **Laravel's own times.** The framework's tables keep the times the framework writes and compares: `sessions.last_activity`, and `jobs`' and `job_batches`' times, as integer seconds, and `failed_jobs.failed_at` in its `Y-m-d H:i:s` form. Every gallery and account table stores RFC 3339 (database.md, Timestamps).
-- **Layout.** The pages lay out with Bulma's columns, `level` and spacing helpers beside `style.css`'s own classes, not with Tailwind or a stylesheet of object classes alone: replacing them is the move onto the component kit, which components.md keeps out of a pass that changes the backend, and this release moves the API to 8.0.0 (css.md, Layout; components.md, The kit first).
+- **The Tags table pages on the server.** The Tags page's table is given one page at a time, searched, sorted and paged by `GET /tags`, not the whole list: the gallery holds thousands of tags, whose whole list is 1.5 MB (§9). Its search, order and page stay in the address, as any table's do (components.md, Lists and routes).
 - **Markdown wrap.** Older paragraphs in this file, `README.md`, `CONTRIBUTING.md`, `backend/README.md` and `docs/` are hard-wrapped near 100 columns: rewrapping them all at once would bury real changes in the diff, and MD013 is off, so a paragraph is unwrapped when it is next rewritten (docs-and-agents.md, Markdown and copy).
 - No restore drill is run on the host, by the owner's decision of 2026-11-15; the drill's steps stay in docs/ops.md for when one is wanted (deploy-and-ops.md, Restores).
 - **Video captions.** The videos have no captions, transcripts or audio descriptions, which WCAG 2.2's 1.2.x criteria ask for from level A: they are third-party content, collected from elsewhere as they were published, so by the owner's decision of 2026-11-16 the Accessibility page (`/accessibility`, `AccessibilityView.vue`, linked from the footer) makes WCAG's statement of partial conformance for them instead (accessibility.md, Target and checks).
 
 ## 14. Not yet meeting the standards
 
-None.
+- Since 2026-12-14: Bulma's stylesheet is still loaded under the kit, though no template uses its classes, with `style.css`'s overrides of it, and ESLint doesn't refuse `bulma` yet; the kit rollout's step 8 takes them out (components.md, The kit first; css.md, Layout).

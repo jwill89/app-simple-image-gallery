@@ -1,23 +1,21 @@
 <script setup lang="ts">
 import {
-  DropdownMenuItemIndicator,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-} from 'reka-ui'
-import AppMenu from './AppMenu.vue'
+  KitMenu,
+  KitMenuLabel,
+  KitMenuRadioGroup,
+  KitMenuRadioItem,
+} from '@jwill89/shared-components-vue'
 import { THEMES, isTheme, useTheme, type Theme } from '../theme'
 
 /**
- * The color scheme, chosen from the navbar: the device's, light or dark. The menu's
- * items are radio items, so a screen reader hears which one is checked, and the
- * trigger's name says the current one.
+ * The color scheme, chosen from the navbar: the device's, light or dark. The button's
+ * name says the current one.
  */
 const NAMES: Record<Theme, string> = { system: 'Match device', light: 'Light', dark: 'Dark' }
 
 const { theme, setTheme } = useTheme()
 
-function pick(value: unknown) {
+function pick(value: string) {
   if (isTheme(value)) {
     setTheme(value)
   }
@@ -25,18 +23,13 @@ function pick(value: unknown) {
 </script>
 
 <template>
-  <AppMenu :label="`Theme: ${NAMES[theme]}`">
-    <template #trigger><font-awesome-icon icon="fa-solid fa-palette" /></template>
-    <DropdownMenuLabel class="menu-label">Theme</DropdownMenuLabel>
-    <DropdownMenuRadioGroup :model-value="theme" aria-label="Theme" @update:model-value="pick">
-      <DropdownMenuRadioItem v-for="name in THEMES" :key="name" :value="name" class="menu-item">
-        <span class="menu-item-check" aria-hidden="true">
-          <DropdownMenuItemIndicator>
-            <font-awesome-icon icon="fa-solid fa-circle-check" />
-          </DropdownMenuItemIndicator>
-        </span>
-        <span>{{ NAMES[name] }}</span>
-      </DropdownMenuRadioItem>
-    </DropdownMenuRadioGroup>
-  </AppMenu>
+  <KitMenu :label="`Theme: ${NAMES[theme]}`">
+    <template #trigger-icon><font-awesome-icon icon="fa-solid fa-palette" /></template>
+    <KitMenuLabel>Theme</KitMenuLabel>
+    <KitMenuRadioGroup :model-value="theme" label="Theme" @update:model-value="pick">
+      <KitMenuRadioItem v-for="name in THEMES" :key="name" :value="name">
+        {{ NAMES[name] }}
+      </KitMenuRadioItem>
+    </KitMenuRadioGroup>
+  </KitMenu>
 </template>

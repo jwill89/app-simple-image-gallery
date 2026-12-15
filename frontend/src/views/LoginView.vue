@@ -1,88 +1,125 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { getErrorCode, getErrorMessage } from '../composables/useApi'
+import { onMounted, reactive, ref, useTemplateRef } from 'vue'
+import { useRoute } from 'vue-router'
 import {
-  cancelPasskeyRequest,
-  passkeyAutofillSupported,
-  passkeyCanceled,
-  passkeysSupported,
+  KitAlert,
+  KitButton,
+  KitCheckbox,
+  KitFormField,
+  KitPageHeader,
+  KitPagePanel,
+  KitTextField,
+  KitTurnstileWidget,
+  passkeyFailure,
   usePasskeys,
-} from '../composables/usePasskeys'
+} from '@jwill89/shared-components-vue'
+import type { PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser'
+import { getErrorCode, getErrorMessage, useApi } from '../composables/useApi'
+import { useSignInForm } from '../composables/useSignInForm'
+import { endpoints } from '../api/endpoints'
 import { useAuthStore } from '../stores/auth'
 import type { SignInResponse } from '../types'
-import TurnstileWidget from '../components/TurnstileWidget.vue'
 
+const api = useApi()
 const auth = useAuthStore()
-const router = useRouter()
 const route = useRoute()
+const { loaded, signupOpen, siteKey, turnstileToken, turnstileError, leave } = useSignInForm()
+const turnstile = useTemplateRef<InstanceType<typeof KitTurnstileWidget>>('turnstile')
 
 const username = ref('')
 const password = ref('')
 const remember = ref(false)
-const turnstileToken = ref('')
-const turnstile = useTemplateRef<InstanceType<typeof TurnstileWidget>>('turnstile')
-const siteKey = ref<string | null>(null)
-const signupOpen = ref(false)
-const error = ref('')
+const errors = reactive({ username: '', password: '', signIn: '' })
 const busy = ref(false)
-const passkeys = usePasskeys()
-const canUsePasskeys = passkeysSupported()
-const passkeyBusy = ref(false)
-/** Whether the username field offers saved passkeys, as this browser can. */
-let autofill = false
 
-/** Where to go once signed in: back where the sign-in link was, if it was on this site. */
-const redirect = computed(() => {
-  const target = route.query.redirect
-  return typeof target === 'string' && target.startsWith('/') && !target.startsWith('//')
-    ? target
-    : '/'
-})
+async function signIn() {
+  if (busy.value) {
+    return
+  }
+  errors.username = username.value === '' ? 'Enter your username.' : ''
+  errors.password = password.value === '' ? 'Enter your password.' : ''
+  errors.signIn = errors.username || errors.password ? '' : turnstileError.value
+  if (errors.username || errors.password || errors.signIn) {
+    return
+  }
 
-const ready = computed(
-  () =>
-    username.value !== '' &&
-    password.value !== '' &&
-    (siteKey.value === null || turnstileToken.value !== ''),
-)
-
-if (auth.isSignedIn) {
-  void router.replace(redirect.value)
+  busy.value = true
+  try {
+    await auth.signIn({
+      username: username.value,
+      password: password.value,
+      remember: remember.value,
+      turnstileToken: turnstileToken.value || undefined,
+    })
+    leave()
+  } catch (e) {
+    errors.signIn = getErrorMessage(e, 'Could not sign in. Please try again.')
+    password.value = ''
+    // A Turnstile token passes once; the next try needs a new one.
+    turnstile.value?.reset()
+  } finally {
+    busy.value = false
+  }
 }
 
+// ── Passkeys ─────────────────────────────────────────────────────────
+const passkeys = usePasskeys()
+const passkeyBusy = ref(false)
+/** Whether the username field offers saved passkeys, as this browser can. */
+let autofills = false
+
 onMounted(async () => {
-  autofill = canUsePasskeys && (await passkeyAutofillSupported())
-  if (autofill) {
+  autofills = passkeys.supported && (await passkeys.autofillSupported())
+  if (autofills) {
     void offerPasskeys()
   }
-  const config = await auth.loadConfig().catch(() => null)
-  siteKey.value = config?.turnstileSiteKey ?? null
-  signupOpen.value = config?.signupOpen ?? false
 })
 
-// The autofill offer waits for an answer until the page goes.
-onBeforeUnmount(cancelPasskeyRequest)
-
-async function finish(result: SignInResponse | undefined) {
+/**
+ * Signs in with a passkey, and says whether it did: the browser's prompt may be closed. With
+ * autofill, the request waits for the person to pick one from the username field's suggestions,
+ * so "keep me signed in" is read when the answer comes.
+ */
+async function askForPasskey(autofill: boolean): Promise<boolean> {
+  const result = await passkeys.signIn({
+    autofill,
+    options: async () => {
+      const options = await api.post<PublicKeyCredentialRequestOptionsJSON>(
+        endpoints.auth.passkeyOptions,
+        {},
+      )
+      if (!options) {
+        throw new Error('The server sent no passkey options.')
+      }
+      return options
+    },
+    verify: (credential) =>
+      api.post<SignInResponse>(endpoints.auth.passkey, { credential, remember: remember.value }),
+  })
+  if (!result) {
+    return false
+  }
   await auth.signedIn(result)
-  void router.replace(redirect.value)
+  leave()
+  return true
+}
+
+function passkeyMessage(e: unknown): string {
+  return passkeyFailure(e) === undefined
+    ? getErrorMessage(e, 'Could not sign in with that passkey.')
+    : "This device or browser couldn't use a passkey."
 }
 
 /**
- * Offer saved passkeys in the username field's autofill. It waits until one
- * is picked, the button asks instead, or the page closes. A passkey the
- * server turned down (or answering a challenge more than five minutes old)
- * is reported, and the offer made again; any other failure ends it.
+ * Offers saved passkeys in the username field's autofill. A passkey the server turned down (or
+ * one answering a challenge more than five minutes old) is reported, and the offer made again;
+ * any other failure ends it.
  */
 async function offerPasskeys() {
   try {
-    await finish(await passkeys.signIn(() => remember.value, true))
+    await askForPasskey(true)
   } catch (e) {
-    if (passkeyCanceled(e)) {
-      return
-    }
-    error.value = getErrorMessage(e, 'Could not sign in with that passkey.')
+    errors.signIn = passkeyMessage(e)
     if (['PasskeyExpired', 'PasskeyNotAccepted'].includes(getErrorCode(e))) {
       void offerPasskeys()
     }
@@ -94,128 +131,72 @@ async function signInWithPasskey() {
     return
   }
   passkeyBusy.value = true
-  error.value = ''
+  errors.signIn = ''
+  let isDone = false
   try {
-    await finish(await passkeys.signIn(() => remember.value))
+    isDone = await askForPasskey(false)
   } catch (e) {
-    if (!passkeyCanceled(e)) {
-      error.value = getErrorMessage(e, 'Could not sign in with a passkey.')
-    }
-    // Asking here ended the autofill offer; make it again.
-    if (autofill && !auth.isSignedIn) {
-      void offerPasskeys()
-    }
+    errors.signIn = passkeyMessage(e)
   } finally {
     passkeyBusy.value = false
   }
-}
-
-async function signIn() {
-  if (!ready.value || busy.value) {
-    return
-  }
-  busy.value = true
-  error.value = ''
-  try {
-    await auth.signIn({
-      username: username.value,
-      password: password.value,
-      remember: remember.value,
-      turnstileToken: turnstileToken.value || undefined,
-    })
-    void router.replace(redirect.value)
-  } catch (e) {
-    error.value = getErrorMessage(e, 'Could not sign in. Please try again.')
-    password.value = ''
-    // A Turnstile token passes once; the next try needs a new one.
-    turnstile.value?.reset()
-  } finally {
-    busy.value = false
+  // Asking here ended the autofill offer; make it again.
+  if (autofills && !isDone) {
+    void offerPasskeys()
   }
 }
 </script>
 
 <template>
-  <section class="section">
-    <div class="container">
-      <div class="columns is-centered">
-        <div class="column is-5-tablet is-4-desktop">
-          <form class="box" @submit.prevent="signIn">
-            <h1 class="title is-4 has-text-centered">Sign in</h1>
-            <div class="field">
-              <label class="label" for="login-username">Username</label>
-              <div class="control has-icons-left">
-                <!-- eslint-disable vuejs-accessibility/no-autofocus -- the first field: focusing it is what arriving at a sign-in page is for -->
-                <input
-                  id="login-username"
-                  v-model="username"
-                  class="input"
-                  type="text"
-                  autocomplete="username webauthn"
-                  autocapitalize="none"
-                  spellcheck="false"
-                  autofocus
-                />
-                <!-- eslint-enable vuejs-accessibility/no-autofocus -->
-                <span class="icon is-left"><font-awesome-icon icon="fa-solid fa-user" /></span>
-              </div>
-            </div>
-            <div class="field">
-              <label class="label" for="login-password">Password</label>
-              <div class="control has-icons-left">
-                <input
-                  id="login-password"
-                  v-model="password"
-                  class="input"
-                  type="password"
-                  autocomplete="current-password"
-                />
-                <span class="icon is-left"><font-awesome-icon icon="fa-solid fa-lock" /></span>
-              </div>
-            </div>
-            <div class="field">
-              <label class="checkbox">
-                <input v-model="remember" type="checkbox" />
-                Keep me signed in for 30 days
-              </label>
-            </div>
-            <TurnstileWidget
-              v-if="siteKey"
-              ref="turnstile"
-              v-model="turnstileToken"
-              :site-key="siteKey"
-              action="login"
-            />
-            <p v-if="error" class="help is-danger mb-3" role="alert">{{ error }}</p>
-            <button
-              type="submit"
-              class="button is-primary is-fullwidth"
-              :class="{ 'is-loading': busy }"
-              :disabled="!ready"
-            >
-              Sign in
-            </button>
-            <template v-if="canUsePasskeys">
-              <p class="or" aria-hidden="true">or</p>
-              <button
-                type="button"
-                class="button is-fullwidth"
-                :class="{ 'is-loading': passkeyBusy }"
-                @click="signInWithPasskey"
-              >
-                <span class="icon"><font-awesome-icon icon="fa-solid fa-key" /></span>
-                <span>Sign in with a passkey</span>
-              </button>
-            </template>
-            <p v-if="signupOpen" class="has-text-centered mt-4">
-              No account?
-              <router-link :to="{ name: 'register', query: route.query }">Create one</router-link>
-            </p>
-          </form>
-        </div>
-      </div>
-    </div>
-  </section>
+  <div>
+    <KitPageHeader title="Sign in" />
+    <KitPagePanel>
+      <form class="stack" novalidate @submit.prevent="signIn">
+        <KitFormField v-slot="field" label="Username" :error="errors.username">
+          <!-- eslint-disable vuejs-accessibility/no-autofocus -- the first field: focusing it is what arriving at a sign-in page is for -->
+          <KitTextField
+            v-model="username"
+            v-bind="field"
+            autocomplete="username webauthn"
+            autocapitalize="none"
+            spellcheck="false"
+            autofocus
+          />
+          <!-- eslint-enable vuejs-accessibility/no-autofocus -->
+        </KitFormField>
+        <KitFormField v-slot="field" label="Password" :error="errors.password">
+          <KitTextField
+            v-model="password"
+            v-bind="field"
+            type="password"
+            revealable
+            autocomplete="current-password"
+          />
+        </KitFormField>
+        <KitCheckbox v-model="remember">Keep me signed in for 30 days</KitCheckbox>
+        <KitTurnstileWidget
+          v-if="siteKey"
+          ref="turnstile"
+          v-model="turnstileToken"
+          :site-key="siteKey"
+          action="login"
+        />
+        <KitAlert v-if="errors.signIn" tone="error" live>{{ errors.signIn }}</KitAlert>
+        <KitButton type="submit" variant="primary" :loading="busy">Sign in</KitButton>
+        <template v-if="passkeys.supported">
+          <p class="or" aria-hidden="true">or</p>
+          <KitButton :loading="passkeyBusy" @click="signInWithPasskey">
+            <template #icon><font-awesome-icon icon="fa-solid fa-key" /></template>
+            Sign in with a passkey
+          </KitButton>
+        </template>
+        <p v-if="loaded && signupOpen">
+          No account?
+          <router-link :to="{ name: 'register', query: route.query }">Create one</router-link>
+        </p>
+      </form>
+    </KitPagePanel>
+  </div>
 </template>
 
 <style scoped>
@@ -223,7 +204,6 @@ async function signIn() {
   display: flex;
   align-items: center;
   gap: var(--sp-3);
-  margin: var(--sp-3) 0;
   color: var(--text-2);
   font-size: var(--t-sm);
 }

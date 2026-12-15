@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import type { RouteLocationNormalized } from 'vue-router'
 import { useGalleryStore } from '../stores/gallery'
 import { pageSize } from '../constants/paging'
+import { positiveNumber } from './query'
 
 /**
  * Which navbar controls a route supports.
@@ -12,14 +13,19 @@ import { pageSize } from '../constants/paging'
  *
  * These are declared per route rather than derived from a chain of negations in
  * the navbar, which leaves the per-page select and infinite-scroll toggle live
- * on pages where they do nothing, such as /favorites (no pagination) and the
- * 404 page.
+ * on pages where they do nothing, such as /favorites (a fixed page size) and
+ * the 404 page.
+ *
+ * `width`       — the page's width, one of layout.css's, which App.vue gives its frame:
+ *                 `narrow` for a form, `reading` for prose and settings, `wide` for an item
+ *                 or the widest tables, `full` for the media. Without one, a list's.
  */
 declare module 'vue-router' {
   interface RouteMeta {
     title?: string
     showBlur?: boolean
     showViewMode?: boolean
+    width?: 'narrow' | 'reading' | 'wide' | 'full'
   }
 }
 
@@ -37,7 +43,7 @@ const router = createRouter({
       path: '/media/:page?/:perPage?',
       name: 'media',
       component: () => import('../views/GalleryView.vue'),
-      meta: { title: 'Media', showBlur: true, showViewMode: true },
+      meta: { title: 'Media', showBlur: true, showViewMode: true, width: 'full' },
       props: (route) => {
         const pp = Number(route.params.perPage)
         return {
@@ -50,7 +56,7 @@ const router = createRouter({
       path: '/media/:page/:perPage/with-tags/:tags',
       name: 'media-with-tags',
       component: () => import('../views/GalleryView.vue'),
-      meta: { title: 'Media', showBlur: true, showViewMode: true },
+      meta: { title: 'Media', showBlur: true, showViewMode: true, width: 'full' },
       props: (route) => {
         const pp = Number(route.params.perPage)
         return {
@@ -64,7 +70,7 @@ const router = createRouter({
       path: '/media/:id/tags',
       name: 'media-tags',
       component: () => import('../views/MediaTagsView.vue'),
-      meta: { title: 'Media Tags', showBlur: true },
+      meta: { title: 'Media Tags', showBlur: true, width: 'wide' },
       props: (route) => ({
         mediaId: Number(route.params.id),
       }),
@@ -76,7 +82,7 @@ const router = createRouter({
       path: '/random/media/:id/tags',
       name: 'media-random',
       component: () => import('../views/MediaTagsView.vue'),
-      meta: { title: 'Random Media', showBlur: true },
+      meta: { title: 'Random Media', showBlur: true, width: 'wide' },
       props: (route) => ({
         mediaId: Number(route.params.id),
       }),
@@ -111,10 +117,14 @@ const router = createRouter({
     {
       path: '/favorites',
       name: 'favorites',
-      // Renders media (so blur applies) but has no pagination, so no
+      // Renders media (so blur applies), a fixed number to a page, so no
       // items-per-page select.
-      meta: { title: 'Favorites', showBlur: true },
+      meta: { title: 'Favorites', showBlur: true, width: 'full' },
       component: () => import('../views/FavoritesView.vue'),
+      props: (route) => ({
+        list: positiveNumber(route.query.list),
+        page: positiveNumber(route.query.page),
+      }),
     },
     {
       path: '/upload',
@@ -133,19 +143,19 @@ const router = createRouter({
     {
       path: '/login',
       name: 'login',
-      meta: { title: 'Sign in' },
+      meta: { title: 'Sign in', width: 'narrow' },
       component: () => import('../views/LoginView.vue'),
     },
     {
       path: '/register',
       name: 'register',
-      meta: { title: 'Create an account' },
+      meta: { title: 'Create an account', width: 'narrow' },
       component: () => import('../views/RegisterView.vue'),
     },
     {
       path: '/account',
       name: 'account',
-      meta: { title: 'Account' },
+      meta: { title: 'Account', width: 'reading' },
       component: () => import('../views/AccountView.vue'),
     },
     {
@@ -157,13 +167,13 @@ const router = createRouter({
     {
       path: '/privacy',
       name: 'privacy',
-      meta: { title: 'Privacy' },
+      meta: { title: 'Privacy', width: 'reading' },
       component: () => import('../views/PrivacyView.vue'),
     },
     {
       path: '/accessibility',
       name: 'accessibility',
-      meta: { title: 'Accessibility' },
+      meta: { title: 'Accessibility', width: 'reading' },
       component: () => import('../views/AccessibilityView.vue'),
     },
     {
@@ -176,11 +186,15 @@ const router = createRouter({
   // `scrollBehavior` is deprecated in vue-router, but its replacement,
   // ScrollRestoration, is still in `vue-router/experimental`.
   // eslint-disable-next-line @typescript-eslint/no-deprecated -- the replacement is still experimental
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
     // The infinite-scroll gallery manages its own scroll: it syncs the URL to
     // the position while scrolling and restores the position manually on return
     // (its DOM is kept alive). So never auto-scroll when landing on it.
     if (isMediaGrid(to) && useGalleryStore().infiniteScroll) {
+      return false
+    }
+    // A list searched or sorted stays where it is; another page of it starts at the top.
+    if (to.path === from.path && to.query.page === from.query.page) {
       return false
     }
     // Everywhere else: restore on back/forward, otherwise go to the top.

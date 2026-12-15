@@ -16,6 +16,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A page's breadcrumbs show only where it sits under another page, and each is a link: Tags over its categories, import rules and implications, Media over a search.
 - Removing several tags from a media item shows one notification, whose Undo puts them all back.
 - The Upload page's summary keeps the reason Danbooru tags couldn't be fetched, which only the notification gave.
+- Buttons, fields, menus and pagination are 44 pixels tall or wide, the size WCAG's AAA level asks for, so they are easier to press; busy rows take a little more room.
+- Every tag picker searches as you type and offers the closest names first: the exact one, then those that start with what you typed, then those that contain it.
+- Password fields have a button that shows what you typed.
+- The Tags page keeps its search, order and page in the address, so reloading, going back or sharing the link opens the same view.
+- A table's actions are buttons at the end of each row, in place of a menu.
+- The Upload page refuses a file that is too large or of a kind the gallery doesn't take as soon as it is chosen, saying why, instead of when the upload runs.
+- A category's color is chosen from a set of options the arrow keys move through.
+- The full-size view swipes between pictures on a touch screen.
 
 ### Fixed
 
@@ -24,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Favorites that couldn't load say so, where the page read "No favorites yet."
 - On the Duplicates page, each checkbox and "Not a Duplicate" button tells a screen reader which item or pair it is for.
 - On the Upload page, the heading over the chosen files no longer skips a level after the page's title.
+- A tag's remove button names the tag to a screen reader ("Remove cat"), where it said only "delete".
 
 ## [8.1.0] - 2026-12-13
 

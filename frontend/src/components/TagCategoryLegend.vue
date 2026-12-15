@@ -1,108 +1,49 @@
 <script setup lang="ts">
+import { KitDisclosure } from '@jwill89/shared-components-vue'
 import { useGalleryStore } from '../stores/gallery'
 import { colorToTagClass } from '../constants/categories'
 
 /**
- * What the tag colors mean.
+ * What the tag colors mean, folded until asked for.
  *
  * A tag's category is chosen explicitly — from the Tags page's category
  * dropdown, or by the Danbooru importer's category map, by id — and never typed
  * as a name prefix, so the color legend is all the help there is to give.
  */
-defineEmits<{ close: [] }>()
-
 const store = useGalleryStore()
 </script>
 
 <template>
-  <aside class="legend">
-    <header class="legend-head">
-      <h4 class="legend-title">Tag colors</h4>
-      <button type="button" class="legend-close" aria-label="Hide tag help" @click="$emit('close')">
-        <font-awesome-icon icon="fa-solid fa-xmark" />
-      </button>
-    </header>
-
-    <p class="legend-intro">
-      Every tag belongs to a category, and the category sets its color. Tag names are stored in
-      lowercase.
-    </p>
-
-    <dl class="legend-list">
-      <div v-for="cat in store.categories" :key="cat.categoryId" class="legend-row">
-        <dt>
-          <span class="tag" :class="colorToTagClass(cat.color)">{{ cat.categoryName }}</span>
-        </dt>
-        <dd>{{ cat.description }}</dd>
-      </div>
-    </dl>
-  </aside>
+  <KitDisclosure summary="What the tag colors mean">
+    <div class="stack stack-tight">
+      <p class="note">
+        Every tag belongs to a category, and the category sets its color. Tag names are stored in
+        lowercase.
+      </p>
+      <dl class="legend-list">
+        <div v-for="cat in store.categories" :key="cat.categoryId" class="legend-row">
+          <dt>
+            <span class="tag-chip" :class="colorToTagClass(cat.color)">{{ cat.categoryName }}</span>
+          </dt>
+          <dd>{{ cat.description }}</dd>
+        </div>
+      </dl>
+    </div>
+  </KitDisclosure>
 </template>
 
 <style scoped>
-.legend {
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface-1);
-  padding: var(--sp-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.legend-head {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.legend-title {
-  font-size: var(--t-md);
-  font-weight: 600;
-  color: var(--text-1);
-  margin: 0;
-}
-
-.legend-close {
-  margin-left: auto;
-  width: 1.5rem;
-  height: 1.5rem;
-  padding: 0;
-  border: none;
-  border-radius: var(--r-sm);
-  background: transparent;
-  color: var(--text-3);
-  cursor: pointer;
-  line-height: 1;
-}
-
-.legend-close:hover {
-  background: var(--surface-2);
-  color: var(--text-1);
-}
-
-.legend-intro {
-  font-size: var(--t-sm);
-  color: var(--text-3);
-  margin: 0;
-}
-
 .legend-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
   gap: var(--sp-2);
   margin: 0;
 }
 
 .legend-row {
   display: grid;
-  grid-template-columns: minmax(5rem, max-content) 1fr;
+  grid-template-columns: 7rem minmax(0, 1fr);
   gap: var(--sp-3);
   align-items: baseline;
-}
-
-.legend-row dt {
-  min-width: 0;
 }
 
 .legend-row dd {
@@ -111,9 +52,9 @@ const store = useGalleryStore()
   color: var(--text-2);
 }
 
-@media screen and (width <= 480px) {
+@media (width < 481px) {
   .legend-row {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 2px;
   }
 }

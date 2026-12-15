@@ -1,20 +1,31 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import {
+  KitAlert,
+  KitButton,
+  KitDataTable,
   KitDialog,
   KitErrorState,
+  KitFormField,
   KitLoadingState,
+  KitNumberField,
   KitPageHeader,
-  KitTooltip,
+  KitPagePanel,
+  KitSelect,
+  KitTextField,
   confirm,
   useToast,
 } from '@jwill89/shared-components-vue'
-import { useApi, getErrorMessage } from '../composables/useApi'
+import type { KitColumn } from '@jwill89/shared-components-vue'
+import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { useGalleryStore } from '../stores/gallery'
 import { endpoints } from '../api/endpoints'
 import type { CategoryMapping, TagMapping } from '../types'
-import { colorToTagClass } from '../constants/categories'
+import { getCategoryClassById } from '../constants/categories'
 import { useAuthStore } from '../stores/auth'
+
+/** The column of a row's buttons, an admin's. */
+const ACTIONS = { key: 'actions', label: 'Actions', hideLabel: true, align: 'end' } as const
 
 const api = useApi()
 const store = useGalleryStore()
@@ -28,23 +39,36 @@ const loadError = ref<string | null>(null)
 const categoryMappings = ref<CategoryMapping[]>([])
 const tagMappings = ref<TagMapping[]>([])
 
-// ── Category Mapping Modal ─────────────────────────────────
-const showCatModal = ref(false)
-const catDanbooruId = ref<number | string>('')
-const catDanbooruName = ref('')
-const catGalleryCategoryId = ref<number | string>('')
-const catHelp = ref('')
-const catHelpClass = ref('')
-const catLoading = ref(false)
+const categoryColumns = computed<KitColumn<CategoryMapping>[]>(() => [
+  { key: 'danbooruCategoryName', label: 'Danbooru category', rowHeader: true },
+  { key: 'danbooruCategoryId', label: 'Danbooru ID', align: 'end', width: '8rem' },
+  { key: 'galleryCategoryName', label: 'Becomes' },
+  ...(authenticated.value ? [ACTIONS] : []),
+])
+const tagColumns = computed<KitColumn<TagMapping>[]>(() => [
+  { key: 'danbooruTag', label: 'Danbooru tag', rowHeader: true },
+  { key: 'galleryTag', label: 'Becomes' },
+  ...(authenticated.value ? [ACTIONS] : []),
+])
 
-// ── Tag Mapping Modal ──────────────────────────────────────
+// ── The dialog that maps a category ────────────────────────
+const showCatModal = ref(false)
+const catForm = reactive({
+  id: undefined as number | undefined,
+  name: '',
+  galleryId: undefined as number | undefined,
+})
+const catErrors = reactive({ id: '', name: '', gallery: '', save: '' })
+const catLoading = ref(false)
+const categoryOptions = computed(() =>
+  store.categories.map((c) => ({ value: c.categoryId, label: c.categoryName })),
+)
+
+// ── The dialog that maps a tag's name ──────────────────────
 const showTagModal = ref(false)
-const tagFormMode = ref<'new' | 'edit'>('new')
-const tagFormId = ref(0)
-const tagDanbooru = ref('')
-const tagGallery = ref('')
-const tagHelp = ref('')
-const tagHelpClass = ref('')
+const editingTag = ref<TagMapping | null>(null)
+const tagForm = reactive({ danbooru: '', gallery: '' })
+const tagErrors = reactive({ danbooru: '', gallery: '', save: '' })
 const tagLoading = ref(false)
 
 // ── The mapping whose removal is under way ─────────────────
@@ -75,45 +99,38 @@ async function loadRules() {
 // ── Category Mapping CRUD ──────────────────────────────────
 
 function openCatModal() {
-  catDanbooruId.value = ''
-  catDanbooruName.value = ''
-  catGalleryCategoryId.value = ''
-  catHelp.value = ''
-  catHelpClass.value = ''
+  Object.assign(catForm, { id: undefined, name: '', galleryId: undefined })
+  Object.assign(catErrors, { id: '', name: '', gallery: '', save: '' })
   showCatModal.value = true
 }
 
 async function submitCatMapping() {
-  const dcid = Number(catDanbooruId.value)
-  if (isNaN(dcid) || dcid < 0) {
-    catHelp.value = 'Danbooru category ID must be a non-negative integer.'
-    catHelpClass.value = 'is-danger'
-    return
-  }
-  if (!catDanbooruName.value.trim()) {
-    catHelp.value = 'Danbooru category name is required.'
-    catHelpClass.value = 'is-danger'
-    return
-  }
-  if (!catGalleryCategoryId.value) {
-    catHelp.value = 'Select a gallery category.'
-    catHelpClass.value = 'is-danger'
+  const name = catForm.name.trim()
+  Object.assign(catErrors, {
+    id: catForm.id === undefined ? "Give the category's number on Danbooru." : '',
+    name: name === '' ? 'Give the category a name.' : '',
+    gallery: catForm.galleryId === undefined ? 'Choose a category of the gallery.' : '',
+    save: '',
+  })
+  if (catErrors.id || catErrors.name || catErrors.gallery) {
     return
   }
 
   catLoading.value = true
   try {
     await api.post<CategoryMapping>(endpoints.danbooru.categoryMappings, {
-      danbooruCategoryId: dcid,
-      danbooruCategoryName: catDanbooruName.value.trim(),
-      galleryCategoryId: Number(catGalleryCategoryId.value),
+      danbooruCategoryId: catForm.id,
+      danbooruCategoryName: name,
+      galleryCategoryId: catForm.galleryId,
     })
-    await loadCategoryMappings()
     showCatModal.value = false
-    toast.success('Saved the category mapping')
+    toast.success(`Mapped the category "${name}"`)
+    await loadCategoryMappings()
   } catch (e) {
-    catHelp.value = getErrorMessage(e, 'Error saving mapping.')
-    catHelpClass.value = 'is-danger'
+    catErrors.id = getFieldError(e, 'danbooruCategoryId')
+    catErrors.name = getFieldError(e, 'danbooruCategoryName')
+    catErrors.gallery = getFieldError(e, 'galleryCategoryId')
+    catErrors.save = catErrors.id || catErrors.name || catErrors.gallery ? '' : getErrorMessage(e)
   } finally {
     catLoading.value = false
   }
@@ -143,59 +160,38 @@ async function removeCatMapping(m: CategoryMapping) {
 
 // ── Tag Name Mapping CRUD ──────────────────────────────────
 
-function openNewTagMapping() {
-  tagFormMode.value = 'new'
-  tagFormId.value = 0
-  tagDanbooru.value = ''
-  tagGallery.value = ''
-  tagHelp.value = ''
-  tagHelpClass.value = ''
-  showTagModal.value = true
-}
-
-function openEditTagMapping(m: TagMapping) {
-  tagFormMode.value = 'edit'
-  tagFormId.value = m.id
-  tagDanbooru.value = m.danbooruTag
-  tagGallery.value = m.galleryTag
-  tagHelp.value = ''
-  tagHelpClass.value = ''
+function openTagModal(m: TagMapping | null) {
+  editingTag.value = m
+  Object.assign(tagForm, { danbooru: m?.danbooruTag ?? '', gallery: m?.galleryTag ?? '' })
+  Object.assign(tagErrors, { danbooru: '', gallery: '', save: '' })
   showTagModal.value = true
 }
 
 async function submitTagMapping() {
-  if (!tagDanbooru.value.trim()) {
-    tagHelp.value = 'Danbooru tag name is required.'
-    tagHelpClass.value = 'is-danger'
-    return
-  }
-  if (!tagGallery.value.trim()) {
-    tagHelp.value = 'Gallery tag name is required.'
-    tagHelpClass.value = 'is-danger'
+  const payload = { danbooruTag: tagForm.danbooru.trim(), galleryTag: tagForm.gallery.trim() }
+  Object.assign(tagErrors, {
+    danbooru: payload.danbooruTag === '' ? 'Give the tag as Danbooru writes it.' : '',
+    gallery: payload.galleryTag === '' ? 'Give the name the gallery uses.' : '',
+    save: '',
+  })
+  if (tagErrors.danbooru || tagErrors.gallery) {
     return
   }
 
   tagLoading.value = true
   try {
-    if (tagFormMode.value === 'edit') {
-      await api.patch<TagMapping>(endpoints.danbooru.tagMapping(tagFormId.value), {
-        danbooruTag: tagDanbooru.value.trim(),
-        galleryTag: tagGallery.value.trim(),
-      })
+    if (editingTag.value) {
+      await api.patch<TagMapping>(endpoints.danbooru.tagMapping(editingTag.value.id), payload)
     } else {
-      await api.post<TagMapping>(endpoints.danbooru.tagMappings, {
-        danbooruTag: tagDanbooru.value.trim(),
-        galleryTag: tagGallery.value.trim(),
-      })
+      await api.post<TagMapping>(endpoints.danbooru.tagMappings, payload)
     }
-    await loadTagMappings()
     showTagModal.value = false
-    toast.success(
-      tagFormMode.value === 'edit' ? 'Updated the tag mapping' : 'Added the tag mapping',
-    )
+    toast.success(`Mapped the tag "${payload.danbooruTag}"`)
+    await loadTagMappings()
   } catch (e) {
-    tagHelp.value = getErrorMessage(e, 'Error saving tag mapping.')
-    tagHelpClass.value = 'is-danger'
+    tagErrors.danbooru = getFieldError(e, 'danbooruTag')
+    tagErrors.gallery = getFieldError(e, 'galleryTag')
+    tagErrors.save = tagErrors.danbooru || tagErrors.gallery ? '' : getErrorMessage(e)
   } finally {
     tagLoading.value = false
   }
@@ -227,270 +223,170 @@ onMounted(loadRules)
 </script>
 
 <template>
-  <section class="section">
-    <div class="container is-wide">
-      <KitLoadingState v-if="loading" class="page-loading" />
+  <div>
+    <KitPageHeader
+      title="Danbooru Import Rules"
+      :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
+      description="How a tag imported from Danbooru is named and sorted here."
+    />
 
-      <KitErrorState
-        v-else-if="loadError !== null"
-        title="Couldn't load the Danbooru import rules"
-        :message="loadError"
-        @retry="loadRules"
-      />
+    <KitLoadingState v-if="loading" class="page-loading" />
 
-      <template v-else>
-        <KitPageHeader
-          title="Danbooru Import Rules"
-          :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
-          description="Configure how tags are imported from Danbooru. Category mappings control which Danbooru category maps to which gallery category. Tag name mappings rename specific Danbooru tags to more readable gallery names (unmapped tags have underscores replaced with spaces automatically)."
-        />
+    <KitErrorState
+      v-else-if="loadError !== null"
+      title="Couldn't load the Danbooru import rules"
+      :message="loadError"
+      @retry="loadRules"
+    />
 
-        <!-- ═══════ Category Mappings ═══════ -->
-        <div class="level mb-3">
-          <div class="level-left">
-            <h2 class="title is-5 mb-0">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-layer-group" /></span>
-              <span>Category Mappings</span>
-            </h2>
-          </div>
-          <div v-if="authenticated" class="level-right">
-            <button type="button" class="button is-primary is-small" @click="openCatModal">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
-              <span>Add Mapping</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="table-container mb-6">
-          <table class="table is-striped is-hoverable is-fullwidth">
-            <thead>
-              <tr>
-                <th>Danbooru ID</th>
-                <th>Danbooru Category</th>
-                <th><span class="is-sr-only">Maps to</span></th>
-                <th>Gallery Category</th>
-                <th v-if="authenticated" class="col-actions has-text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in categoryMappings" :key="m.danbooruCategoryId">
-                <td>
-                  <code>{{ m.danbooruCategoryId }}</code>
-                </td>
-                <td>{{ m.danbooruCategoryName }}</td>
-                <td class="has-text-centered has-text-grey">
-                  <font-awesome-icon icon="fa-solid fa-arrow-right" />
-                </td>
-                <td>
-                  <span
-                    v-if="m.galleryCategoryName"
-                    class="tag is-medium"
-                    :class="
-                      colorToTagClass(
-                        store.categories.find((c) => c.categoryId === m.galleryCategoryId)?.color ||
-                          'white',
-                      )
-                    "
-                  >
-                    {{ m.galleryCategoryName }}
-                  </span>
-                  <span v-else class="has-text-danger">Missing (ID {{ m.galleryCategoryId }})</span>
-                </td>
-                <td v-if="authenticated" class="has-text-right">
-                  <KitTooltip text="Remove mapping">
-                    <button
-                      type="button"
-                      class="button is-small is-danger"
-                      :class="{ 'is-loading': removingCat === m.danbooruCategoryId }"
-                      :disabled="removingCat === m.danbooruCategoryId"
-                      aria-label="Remove category mapping"
-                      @click="removeCatMapping(m)"
-                    >
-                      <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
-                    </button>
-                  </KitTooltip>
-                </td>
-              </tr>
-              <tr v-if="categoryMappings.length === 0">
-                <td :colspan="authenticated ? 5 : 4" class="has-text-centered has-text-grey">
-                  No category mappings configured. Danbooru imports will skip all tags.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <hr />
-
-        <!-- ═══════ Tag Name Mappings ═══════ -->
-        <div class="level mb-3">
-          <div class="level-left">
-            <h2 class="title is-5 mb-0">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-right-left" /></span>
-              <span>Tag Name Mappings</span>
-            </h2>
-          </div>
-          <div v-if="authenticated" class="level-right">
-            <button type="button" class="button is-primary is-small" @click="openNewTagMapping">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
-              <span>Add Mapping</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="table-container">
-          <table class="table is-striped is-hoverable is-fullwidth">
-            <thead>
-              <tr>
-                <th>Danbooru Tag</th>
-                <th><span class="is-sr-only">Maps to</span></th>
-                <th>Gallery Tag</th>
-                <th v-if="authenticated" class="col-actions is-wide has-text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="m in tagMappings" :key="m.id">
-                <td>
-                  <code>{{ m.danbooruTag }}</code>
-                </td>
-                <td class="has-text-centered has-text-grey">
-                  <font-awesome-icon icon="fa-solid fa-arrow-right" />
-                </td>
-                <td>{{ m.galleryTag }}</td>
-                <td v-if="authenticated" class="has-text-right">
-                  <div class="buttons are-small is-right">
-                    <KitTooltip text="Edit mapping">
-                      <button
-                        type="button"
-                        class="button"
-                        aria-label="Edit tag mapping"
-                        @click="openEditTagMapping(m)"
-                      >
-                        <span class="icon"><font-awesome-icon icon="fa-solid fa-pen" /></span>
-                      </button>
-                    </KitTooltip>
-                    <KitTooltip text="Remove mapping">
-                      <button
-                        type="button"
-                        class="button is-danger"
-                        :class="{ 'is-loading': removingTag === m.id }"
-                        :disabled="removingTag === m.id"
-                        aria-label="Remove tag mapping"
-                        @click="removeTagMapping(m)"
-                      >
-                        <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
-                      </button>
-                    </KitTooltip>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="tagMappings.length === 0">
-                <td :colspan="authenticated ? 4 : 3" class="has-text-centered has-text-grey">
-                  No tag name mappings configured. Danbooru tags will be imported with underscores
-                  replaced by spaces.
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </template>
-
-      <KitDialog
-        v-model:open="showCatModal"
-        title="Add Category Mapping"
-        submit-label="Save Mapping"
-        :busy="catLoading"
-        @submit="submitCatMapping"
+    <div v-else class="stack stack-loose">
+      <KitPagePanel
+        title="Category mappings"
+        description="The category an imported tag goes in. Tags of a Danbooru category with no mapping are left out."
       >
-        <div class="field">
-          <label class="label" for="cat-danbooru-id">Danbooru Category ID</label>
-          <div class="control">
-            <input
-              id="cat-danbooru-id"
-              v-model="catDanbooruId"
-              class="input"
-              type="number"
-              min="0"
-              placeholder="e.g. 0"
-            />
-          </div>
-          <p class="help">
-            The numeric category ID used by the Danbooru API (0=General, 1=Artist, 3=Copyright,
-            4=Character, 5=Meta).
-          </p>
-        </div>
-        <div class="field">
-          <label class="label" for="cat-danbooru-name">Danbooru Category Name</label>
-          <div class="control">
-            <input
-              id="cat-danbooru-name"
-              v-model="catDanbooruName"
-              class="input"
-              type="text"
-              placeholder="e.g. General"
-            />
-          </div>
-          <p class="help">A label for this mapping (for your reference only).</p>
-        </div>
-        <div class="field">
-          <label class="label" for="cat-gallery-category">Gallery Category</label>
-          <div class="control">
-            <div class="select is-fullwidth">
-              <select id="cat-gallery-category" v-model="catGalleryCategoryId">
-                <option value="">Select a category</option>
-                <option
-                  v-for="cat in store.categories"
-                  :key="cat.categoryId"
-                  :value="cat.categoryId"
-                >
-                  {{ cat.categoryName }}
-                </option>
-              </select>
+        <template v-if="authenticated" #actions>
+          <KitButton @click="openCatModal">
+            <template #icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+            Add category mapping
+          </KitButton>
+        </template>
+        <KitDataTable
+          :rows="categoryMappings"
+          :columns="categoryColumns"
+          row-key="danbooruCategoryId"
+          label="Category mappings"
+          empty-title="No category mappings"
+          empty-message="Danbooru imports will skip all tags."
+          stack-below="40rem"
+        >
+          <template #cell-danbooruCategoryId="{ row }">
+            <code>{{ row.danbooruCategoryId }}</code>
+          </template>
+          <template #cell-galleryCategoryName="{ row }">
+            <span
+              v-if="row.galleryCategoryName"
+              class="tag-chip"
+              :class="getCategoryClassById(row.galleryCategoryId)"
+            >
+              {{ row.galleryCategoryName }}
+            </span>
+            <span v-else class="text-danger">Missing (ID {{ row.galleryCategoryId }})</span>
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="row-actions">
+              <KitButton
+                variant="plain"
+                size="small"
+                :loading="removingCat === row.danbooruCategoryId"
+                @click="removeCatMapping(row)"
+              >
+                Remove <span class="visually-hidden">{{ row.danbooruCategoryName }}</span>
+              </KitButton>
             </div>
-          </div>
-        </div>
-        <p v-if="catHelp" class="help" :class="catHelpClass">
-          {{ catHelp }}
-        </p>
-      </KitDialog>
+          </template>
+        </KitDataTable>
+      </KitPagePanel>
 
-      <KitDialog
-        v-model:open="showTagModal"
-        :title="tagFormMode === 'edit' ? 'Edit Tag Mapping' : 'Add Tag Mapping'"
-        :submit-label="tagFormMode === 'edit' ? 'Save Changes' : 'Add Mapping'"
-        :busy="tagLoading"
-        @submit="submitTagMapping"
+      <KitPagePanel
+        title="Tag name mappings"
+        description="Danbooru tags that go by another name here. Any other tag keeps its name, with spaces for its underscores."
       >
-        <div class="field">
-          <label class="label" for="tag-danbooru">Danbooru Tag</label>
-          <div class="control">
-            <input
-              id="tag-danbooru"
-              v-model="tagDanbooru"
-              class="input"
-              type="text"
-              placeholder="e.g. 1girl"
-            />
-          </div>
-          <p class="help">The exact tag name as it appears on Danbooru.</p>
-        </div>
-        <div class="field">
-          <label class="label" for="tag-gallery">Gallery Tag</label>
-          <div class="control">
-            <input
-              id="tag-gallery"
-              v-model="tagGallery"
-              class="input"
-              type="text"
-              placeholder="e.g. one woman"
-            />
-          </div>
-          <p class="help">The name this tag should appear as in your gallery.</p>
-        </div>
-        <p v-if="tagHelp" class="help" :class="tagHelpClass">
-          {{ tagHelp }}
-        </p>
-      </KitDialog>
+        <template v-if="authenticated" #actions>
+          <KitButton @click="openTagModal(null)">
+            <template #icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+            Add tag mapping
+          </KitButton>
+        </template>
+        <KitDataTable
+          :rows="tagMappings"
+          :columns="tagColumns"
+          row-key="id"
+          label="Tag name mappings"
+          empty-title="No tag name mappings"
+          stack-below="40rem"
+        >
+          <template #cell-danbooruTag="{ row }">
+            <code>{{ row.danbooruTag }}</code>
+          </template>
+          <template #cell-actions="{ row }">
+            <div class="row-actions">
+              <KitButton variant="plain" size="small" @click="openTagModal(row)">
+                Edit <span class="visually-hidden">{{ row.danbooruTag }}</span>
+              </KitButton>
+              <KitButton
+                variant="plain"
+                size="small"
+                :loading="removingTag === row.id"
+                @click="removeTagMapping(row)"
+              >
+                Remove <span class="visually-hidden">{{ row.danbooruTag }}</span>
+              </KitButton>
+            </div>
+          </template>
+        </KitDataTable>
+      </KitPagePanel>
     </div>
-  </section>
+
+    <KitDialog
+      v-model:open="showCatModal"
+      title="Add a category mapping"
+      submit-label="Add mapping"
+      :busy="catLoading"
+      @submit="submitCatMapping"
+    >
+      <KitFormField
+        v-slot="field"
+        label="Number on Danbooru"
+        hint="0 is General, 1 Artist, 3 Copyright, 4 Character and 5 Meta."
+        :error="catErrors.id"
+        required
+      >
+        <KitNumberField v-model="catForm.id" v-bind="field" :min="0" />
+      </KitFormField>
+      <KitFormField
+        v-slot="field"
+        label="Name"
+        hint="For your own reference."
+        :error="catErrors.name"
+        required
+      >
+        <KitTextField v-model="catForm.name" v-bind="field" autocomplete="off" />
+      </KitFormField>
+      <KitFormField
+        v-slot="field"
+        label="Category in the gallery"
+        :error="catErrors.gallery"
+        required
+      >
+        <KitSelect v-model="catForm.galleryId" v-bind="field" :options="categoryOptions" />
+      </KitFormField>
+      <KitAlert v-if="catErrors.save" tone="error" title="Couldn't save the mapping" live>
+        {{ catErrors.save }}
+      </KitAlert>
+    </KitDialog>
+
+    <KitDialog
+      v-model:open="showTagModal"
+      :title="editingTag ? 'Edit the tag mapping' : 'Add a tag mapping'"
+      :submit-label="editingTag ? 'Save' : 'Add mapping'"
+      :busy="tagLoading"
+      @submit="submitTagMapping"
+    >
+      <KitFormField
+        v-slot="field"
+        label="Danbooru tag"
+        hint="Exactly as Danbooru writes it, such as 1girl."
+        :error="tagErrors.danbooru"
+        required
+      >
+        <KitTextField v-model="tagForm.danbooru" v-bind="field" autocomplete="off" />
+      </KitFormField>
+      <KitFormField v-slot="field" label="Name in the gallery" :error="tagErrors.gallery" required>
+        <KitTextField v-model="tagForm.gallery" v-bind="field" autocomplete="off" />
+      </KitFormField>
+      <KitAlert v-if="tagErrors.save" tone="error" title="Couldn't save the mapping" live>
+        {{ tagErrors.save }}
+      </KitAlert>
+    </KitDialog>
+  </div>
 </template>

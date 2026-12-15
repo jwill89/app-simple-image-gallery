@@ -100,7 +100,7 @@ export default defineConfig({
     },
   },
   // Every <script> and <link> the build writes into index.html carries this nonce, and
-  // so does a <meta property="csp-nonce"> that Vite's preloads (and useTurnstile) read
+  // so does a <meta property="csp-nonce"> that Vite's preloads (and the kit's Turnstile widget) read
   // for the tags they add. The backend's SpaController puts a fresh nonce in its
   // place in every answer, and names it in the page's Content-Security-Policy.
   html: {

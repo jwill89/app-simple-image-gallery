@@ -48,7 +48,6 @@ const member: User = {
 }
 
 const stubs = {
-  KitPageHeader: true,
   KitDialog: true,
   AccountPasskeys: true,
   TagMultiSelect: true,
@@ -92,7 +91,7 @@ describe('UsersView', () => {
   it('says another admin does it', async () => {
     const wrapper = await usersPage()
 
-    expect(wrapper.get('.help').text()).toContain("can't remove their own admin role")
+    expect(wrapper.text()).toContain("can't remove their own admin role")
   })
 })
 

@@ -17,11 +17,11 @@ import ErrorBoundary from './components/ErrorBoundary.vue'
 
 const store = useGalleryStore()
 const auth = useAuthStore()
-const navbarHeight = ref(52)
 // The style elements Reka adds (a combobox's viewport) carry the page's nonce, or the
 // Content-Security-Policy refuses them.
 const nonce = cspNonce()
 let resizeObserver: ResizeObserver | null = null
+const navbar = useTemplateRef('navbar')
 
 // Pages fade from one to the next, but the first page appears as it is: there
 // is no page before it to fade from, and fading it in from nothing would leave
@@ -48,16 +48,15 @@ onMounted(() => {
   // Signed in from an earlier visit: who, and their lists and settings.
   void auth.restore()
 
-  // Observe navbar height changes
-  const navEl = document.querySelector('nav.navbar')
-  if (navEl) {
-    resizeObserver = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        navbarHeight.value = entry.contentRect.height
-      }
+  // The navbar is fixed over the page and grows with a second row, so its height is
+  // measured for what must clear it: the page itself, the toasts, and an element
+  // scrolled into view.
+  const bar: unknown = navbar.value?.$el
+  if (bar instanceof HTMLElement) {
+    resizeObserver = new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--navbar-h', `${String(bar.offsetHeight)}px`)
     })
-    resizeObserver.observe(navEl)
-    navbarHeight.value = navEl.getBoundingClientRect().height
+    resizeObserver.observe(bar)
   }
 })
 
@@ -75,15 +74,19 @@ onUnmounted(() => {
        shares the open/close delay across every tooltip. -->
   <ConfigProvider :nonce="nonce">
     <TooltipProvider :delay-duration="350" :skip-delay-duration="300">
-      <div class="sticky-footer has-navbar-fixed-top" :style="{ paddingTop: navbarHeight + 'px' }">
+      <div class="app-shell">
         <KitSkipLink>Skip to content</KitSkipLink>
-        <AppNavbar />
-        <main id="main-content" ref="main" tabindex="-1">
+        <AppNavbar ref="navbar" />
+        <main id="main-content" ref="main" class="app-main" tabindex="-1">
           <ErrorBoundary>
-            <router-view v-slot="{ Component }">
+            <router-view v-slot="{ Component, route }">
               <Transition name="page-fade" mode="out-in" :css="fade">
                 <KeepAlive :include="['GalleryView']">
-                  <component :is="Component" />
+                  <component
+                    :is="Component"
+                    class="page"
+                    :class="route.meta.width && `page-${route.meta.width}`"
+                  />
                 </KeepAlive>
               </Transition>
             </router-view>

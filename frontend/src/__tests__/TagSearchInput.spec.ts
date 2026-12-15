@@ -55,18 +55,25 @@ afterEach(() => {
 })
 
 describe('TagSearchInput', () => {
-  it('shows the tags named in the search, and searches once for them, not on and on', async () => {
+  it('shows the tags named in the search, and searches once the box is used, not on and on', async () => {
     const wrapper = mount(TagSearchInput, {
       props: { modelValue: ['alpha'] },
       global: { plugins: [pinia] },
     })
 
-    for (let i = 0; i < 10; i++) {
-      await vi.advanceTimersByTimeAsync(200)
-      await flushPromises()
+    const settle = async () => {
+      for (let i = 0; i < 10; i++) {
+        await vi.advanceTimersByTimeAsync(200)
+        await flushPromises()
+      }
     }
 
+    await settle()
     expect(wrapper.text()).toContain('alpha')
+    expect(searches()).toBe(0)
+
+    await wrapper.get('input').trigger('focusin')
+    await settle()
     expect(searches()).toBe(1)
   })
 })

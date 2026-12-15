@@ -92,12 +92,15 @@ async function uploadThrough(files: File[], { fetchTags = false } = {}) {
     global: { plugins: [pinia], stubs: { KitPageHeader: true } },
   })
   if (fetchTags) {
-    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await wrapper.get('[role="checkbox"]').trigger('click')
   }
   const input = wrapper.get('input[type="file"]')
   Object.defineProperty(input.element, 'files', { value: files, configurable: true })
   await input.trigger('change')
-  await wrapper.get('button.is-primary').trigger('click')
+  await wrapper
+    .findAll('button')
+    .find((button) => button.text().startsWith('Upload '))!
+    .trigger('click')
   await flushPromises()
   return wrapper
 }
@@ -141,7 +144,7 @@ describe('UploadView', () => {
     expect(upload).toHaveBeenCalledTimes(2)
     expect([sent(0), sent(1)]).toEqual([20, 8])
     expect(wrapper.text()).toContain('28 uploaded.')
-    expect(wrapper.find('.file-list').exists()).toBe(false)
+    expect(wrapper.findAll('.queue-file')).toHaveLength(0)
     expect(said).toEqual(['Uploaded 28 files'])
   })
 
@@ -153,8 +156,8 @@ describe('UploadView', () => {
     const wrapper = await uploadThrough(images(28))
 
     expect(wrapper.text()).toContain('26 uploaded, 2 failed.')
-    const left = wrapper.findAll('.file-item')
-    expect(left.map((row) => row.get('.file-item-name').text())).toEqual(['f18.jpg', 'f19.jpg'])
+    const left = wrapper.findAll('.queue-file')
+    expect(left.map((row) => row.get('.queue-name').text())).toEqual(['f18.jpg', 'f19.jpg'])
     expect(left[0]!.text()).toContain('The server did not receive this file')
     expect(said).toContain("Couldn't upload 2 files. The list says why for each.")
   })
@@ -167,8 +170,8 @@ describe('UploadView', () => {
     const wrapper = await uploadThrough(images(28))
 
     expect(wrapper.text()).toContain('20 uploaded, 8 failed.')
-    expect(wrapper.findAll('.file-item')).toHaveLength(8)
-    expect(wrapper.get('.file-item').text()).toContain('The server is busy.')
+    expect(wrapper.findAll('.queue-file')).toHaveLength(8)
+    expect(wrapper.get('.queue-file').text()).toContain('The server is busy.')
     expect(said).toContain("Couldn't upload 8 files. The server is busy.")
   })
 
@@ -263,7 +266,7 @@ describe('UploadView', () => {
     expect(said).toEqual(['Uploaded 2 files'])
   })
 
-  it('does not send a file over the size limit', async () => {
+  it('turns down a file over the size limit as it is chosen', async () => {
     upload.mockImplementation((_url: string, form: FormData) => Promise.resolve(answer(form)))
     const files = images(3)
     Object.defineProperty(files[1], 'size', { value: 101 * MB })
@@ -272,7 +275,7 @@ describe('UploadView', () => {
 
     expect(upload).toHaveBeenCalledTimes(1)
     expect(sent(0)).toBe(2)
-    expect(wrapper.text()).toContain('2 uploaded, 1 failed.')
-    expect(wrapper.get('.file-item').text()).toContain('Larger than 100 MB')
+    expect(wrapper.get('[role="alert"]').text()).toContain('the most a file can be is 100 MB')
+    expect(wrapper.text()).toContain('2 uploaded.')
   })
 })

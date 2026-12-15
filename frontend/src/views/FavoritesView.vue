@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  KitButton,
   KitDialog,
-  KitEmptyState,
-  KitErrorState,
-  KitLoadingState,
+  KitFormField,
   KitPageHeader,
+  KitTabs,
+  KitTextField,
   confirm,
   useToast,
 } from '@jwill89/shared-components-vue'
@@ -15,8 +16,16 @@ import { useFavoritesStore } from '../stores/favorites'
 import { useGalleryStore } from '../stores/gallery'
 import { endpoints } from '../api/endpoints'
 import type { MediaItem } from '../types'
-import GalleryCard from '../components/GalleryCard.vue'
-import PaginationBar from '../components/PaginationBar.vue'
+import FavoriteItems from '../components/FavoriteItems.vue'
+
+/** The list and its page, from the address: the default list's first without them. */
+const props = withDefaults(
+  defineProps<{
+    list?: number
+    page?: number
+  }>(),
+  { list: undefined, page: 1 },
+)
 
 const PER_PAGE = 60
 /** The most ids one POST /media/by-ids may ask for. */
@@ -31,61 +40,86 @@ const toast = useToast()
 const items = ref<MediaItem[]>([])
 const loading = ref(false)
 const loadError = ref<string | null>(null)
+const pageCount = ref(1)
 
 // ── Which list (signed in) ───────────────────────────────────────────
-const selectedId = ref<number | null>(null)
-const page = ref(1)
-const totalPages = ref(1)
 const selected = computed(
-  () => favorites.lists.find((l) => l.listId === selectedId.value) ?? favorites.defaultList ?? null,
+  () => favorites.lists.find((l) => l.listId === props.list) ?? favorites.defaultList,
 )
-const isEmpty = computed(() =>
-  favorites.isAccount ? (selected.value?.mediaCount ?? 0) === 0 : favorites.count === 0,
+const held = computed(() =>
+  favorites.isAccount ? (selected.value?.mediaCount ?? 0) : favorites.count,
 )
-/** How many the list holds, under its name. */
-const held = computed(() => {
-  const n = favorites.isAccount ? (selected.value?.mediaCount ?? 0) : favorites.count
-  return n === 0 ? undefined : `${n.toLocaleString()} saved`
-})
+const tabs = computed(() =>
+  favorites.lists.map((l) => ({ key: String(l.listId), label: l.name, count: l.mediaCount })),
+)
+
+/** A list of the account's own making, which says how to fill it; the heart fills the others. */
+const isOwnList = computed(() => favorites.isAccount && selected.value?.isDefault === false)
+
+const shown = computed(() => ({
+  items: items.value,
+  // Signed in, the lists arrive after the page opens.
+  loading: loading.value || (favorites.isAccount && !selected.value),
+  loadError: loadError.value,
+  page: props.page,
+  pageCount: pageCount.value,
+  empty: held.value === 0,
+  emptyTitle: isOwnList.value ? 'This list is empty.' : 'No favorites yet.',
+  emptyMessage: isOwnList.value
+    ? "Add media to it from a media page's list menu."
+    : 'Click the heart on any thumbnail or media page to add it here.',
+}))
+
+// Only the latest load counts: another list may be picked before the first answers.
+let latest = 0
 
 async function load() {
+  const turn = ++latest
   loading.value = true
   loadError.value = null
   try {
-    if (favorites.isAccount) {
-      await loadList()
-    } else {
-      await loadLocal()
+    const loaded = favorites.isAccount ? await loadList() : await loadLocal()
+    if (turn === latest) {
+      items.value = loaded.items
+      pageCount.value = loaded.pageCount
+      // Gallery context for the detail page's previous/next.
+      store.lastViewedItemIds = loaded.items.map((i) => i.mediaId)
     }
-    // Gallery context for the detail page's previous/next.
-    store.lastViewedItemIds = items.value.map((i) => i.mediaId)
   } catch (e) {
-    loadError.value = getErrorMessage(e)
+    if (turn === latest) {
+      loadError.value = getErrorMessage(e)
+    }
   } finally {
-    loading.value = false
+    if (turn === latest) {
+      loading.value = false
+    }
+  }
+  // The last item of the last page was taken out of the list.
+  if (turn === latest && props.page > pageCount.value) {
+    goTo(selected.value?.listId, pageCount.value)
   }
 }
 
-async function loadList() {
-  const list = selected.value
-  if (!list) {
-    items.value = []
-    return
+async function loadList(): Promise<{ items: MediaItem[]; pageCount: number }> {
+  if (!selected.value) {
+    return { items: [], pageCount: 1 }
   }
   const { data, total } = await api.getPage<MediaItem[]>(
-    endpoints.lists.media(list.listId, { limit: PER_PAGE, offset: (page.value - 1) * PER_PAGE }),
+    endpoints.lists.media(selected.value.listId, {
+      limit: PER_PAGE,
+      offset: (props.page - 1) * PER_PAGE,
+    }),
   )
-  items.value = data ?? []
-  totalPages.value = Math.max(1, Math.ceil((total ?? items.value.length) / PER_PAGE))
+  const found = data ?? []
+  return {
+    items: found,
+    pageCount: Math.max(1, Math.ceil((total ?? found.length) / PER_PAGE)),
+  }
 }
 
 /** Signed out: this browser's favorites. */
-async function loadLocal() {
+async function loadLocal(): Promise<{ items: MediaItem[]; pageCount: number }> {
   const ids = favorites.allIds()
-  if (ids.length === 0) {
-    items.value = []
-    return
-  }
   const batches = await Promise.all(
     Array.from({ length: Math.ceil(ids.length / BY_IDS_BATCH) }, (_, n) =>
       api.post<MediaItem[]>(endpoints.media.byIds, {
@@ -94,7 +128,7 @@ async function loadLocal() {
     ),
   )
   // Newest first, as each batch is: RFC 3339 times sort as text.
-  items.value = batches
+  const found = batches
     .flatMap((batch) => batch ?? [])
     .sort((a, b) => {
       if (a.fileTime === b.fileTime) {
@@ -103,35 +137,37 @@ async function loadLocal() {
       return a.fileTime > b.fileTime ? -1 : 1
     })
   // Drop favorites that no longer exist.
-  favorites.prune(new Set(items.value.map((i) => i.mediaId)))
+  favorites.prune(new Set(found.map((i) => i.mediaId)))
+  return { items: found, pageCount: 1 }
 }
 
-function selectList(listId: number) {
-  selectedId.value = listId
-  page.value = 1
-  void load()
+function goTo(listId: number | undefined, page: number) {
+  const isDefault = listId === undefined || listId === favorites.defaultList?.listId
+  void router.push({
+    name: 'favorites',
+    query: { ...(isDefault ? {} : { list: listId }), ...(page > 1 ? { page } : {}) },
+  })
 }
 
-function onNavigate(to: number) {
-  page.value = to
-  void load()
-}
-
-function onCardClick(id: number) {
-  void router.push({ name: 'media-tags', params: { id } })
-}
-
-onMounted(load)
-// Signed in or out while here, or the lists arrived after the page opened.
+// Signed in or out while here, the lists arrived, or another list was picked: nothing of the
+// one before stays on screen.
 watch(
-  () => [favorites.isAccount, favorites.defaultList?.listId],
+  () => [favorites.isAccount, selected.value?.listId],
+  () => {
+    items.value = []
+    void load()
+  },
+  { immediate: true },
+)
+watch(
+  () => props.page,
   () => void load(),
 )
 // A heart clicked on this page changes what it shows.
 watch(
   () => favorites.count,
   () => {
-    if (!favorites.isAccount || selected.value?.isDefault) {
+    if (!isOwnList.value) {
       void load()
     }
   },
@@ -144,16 +180,10 @@ const nameError = ref('')
 const savingName = ref(false)
 const deleting = ref(false)
 
-function openCreate() {
-  listName.value = ''
+function openName(dialog: 'create' | 'rename') {
+  listName.value = dialog === 'rename' ? (selected.value?.name ?? '') : ''
   nameError.value = ''
-  nameDialog.value = 'create'
-}
-
-function openRename() {
-  listName.value = selected.value?.name ?? ''
-  nameError.value = ''
-  nameDialog.value = 'rename'
+  nameDialog.value = dialog
 }
 
 async function saveName() {
@@ -167,7 +197,7 @@ async function saveName() {
     if (nameDialog.value === 'create') {
       const list = await favorites.createList(name)
       if (list) {
-        selectList(list.listId)
+        goTo(list.listId, 1)
       }
     } else if (selected.value) {
       await favorites.renameList(selected.value.listId, name)
@@ -198,9 +228,7 @@ async function deleteList() {
   try {
     await favorites.deleteList(list.listId)
     toast.success(`Deleted the list "${list.name}"`)
-    selectedId.value = null
-    page.value = 1
-    void load()
+    goTo(undefined, 1)
   } catch (e) {
     toast.error("Couldn't delete the list", getErrorMessage(e))
   } finally {
@@ -210,150 +238,59 @@ async function deleteList() {
 </script>
 
 <template>
-  <section class="section">
-    <div class="gallery-container">
-      <KitPageHeader
-        :title="favorites.isAccount ? (selected?.name ?? 'Favorites') : 'Favorites'"
-        :description="held"
-      >
-        <template v-if="favorites.isAccount" #actions>
-          <button type="button" class="button is-small" @click="openCreate">
-            <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
-            <span>New list</span>
-          </button>
-          <button v-if="selected" type="button" class="button is-small" @click="openRename">
-            Rename
-          </button>
-          <button
-            v-if="selected && !selected.isDefault"
-            type="button"
-            class="button is-small is-danger is-outlined"
-            :class="{ 'is-loading': deleting }"
-            :disabled="deleting"
-            @click="deleteList"
-          >
-            Delete
-          </button>
-        </template>
-      </KitPageHeader>
+  <div>
+    <KitPageHeader
+      :title="(favorites.isAccount && selected?.name) || 'Favorites'"
+      :description="held > 0 ? `${held.toLocaleString()} saved` : undefined"
+    >
+      <template v-if="favorites.isAccount" #actions>
+        <KitButton @click="openName('create')">
+          <template #icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+          New list
+        </KitButton>
+        <KitButton v-if="selected" @click="openName('rename')">Rename</KitButton>
+        <KitButton v-if="isOwnList" variant="danger" :loading="deleting" @click="deleteList">
+          Delete
+        </KitButton>
+      </template>
+    </KitPageHeader>
 
-      <div
-        v-if="favorites.isAccount && favorites.lists.length > 1"
-        class="list-tabs"
-        role="tablist"
-      >
-        <button
-          v-for="list in favorites.lists"
-          :key="list.listId"
-          type="button"
-          role="tab"
-          class="button is-small"
-          :class="{ 'is-selected': list.listId === selected?.listId }"
-          :aria-selected="list.listId === selected?.listId"
-          @click="selectList(list.listId)"
+    <KitTabs
+      v-if="favorites.isAccount && tabs.length > 1"
+      :model-value="String(selected?.listId)"
+      :tabs="tabs"
+      label="Lists"
+      @update:model-value="goTo(Number($event), 1)"
+    >
+      <template v-for="tab in tabs" :key="tab.key" #[tab.key]>
+        <FavoriteItems v-bind="shown" @retry="load" @update:page="goTo(selected?.listId, $event)" />
+      </template>
+    </KitTabs>
+
+    <div v-else class="stack">
+      <p v-if="!favorites.isAccount" class="note">
+        These favorites live in this browser only.
+        <router-link :to="{ name: 'register' }">Create an account</router-link> or
+        <router-link :to="{ name: 'login', query: { redirect: '/favorites' } }"
+          >sign in</router-link
         >
-          <span>{{ list.name }}</span>
-          <span class="list-count">{{ list.mediaCount.toLocaleString() }}</span>
-        </button>
-      </div>
-
-      <p v-if="!favorites.isAccount" class="favorites-note">
-        <span class="icon is-small"><font-awesome-icon icon="fa-solid fa-circle-info" /></span>
-        <span>
-          These favorites live in this browser only.
-          <router-link :to="{ name: 'register' }">Create an account</router-link> or
-          <router-link :to="{ name: 'login', query: { redirect: '/favorites' } }"
-            >sign in</router-link
-          >
-          to keep them, in lists of your own, on any device.
-        </span>
+        to keep them, in lists of your own, on any device.
       </p>
-
-      <KitLoadingState v-if="loading && items.length === 0" class="page-loading" />
-
-      <KitErrorState
-        v-else-if="loadError !== null"
-        title="Couldn't load your favorites"
-        :message="loadError"
-        @retry="load"
-      />
-
-      <KitEmptyState
-        v-else-if="isEmpty"
-        :title="
-          favorites.isAccount && !selected?.isDefault ? 'This list is empty.' : 'No favorites yet.'
-        "
-        :message="
-          favorites.isAccount && !selected?.isDefault
-            ? 'Add media to it from a media page\'s list menu.'
-            : 'Click the heart on any thumbnail or media page to add it here.'
-        "
-      >
-        <template #icon><font-awesome-icon icon="fa-regular fa-heart" /></template>
-      </KitEmptyState>
-
-      <div v-else>
-        <div class="media-grid">
-          <GalleryCard
-            v-for="item in items"
-            :key="item.mediaId"
-            :item="item"
-            @click="onCardClick"
-          />
-        </div>
-        <PaginationBar
-          v-if="favorites.isAccount && totalPages > 1"
-          :current-page="page"
-          :total-pages="totalPages"
-          @navigate="onNavigate"
-        />
-      </div>
-
-      <KitDialog
-        :open="nameDialog !== null"
-        :title="nameDialog === 'create' ? 'New list' : 'Rename the list'"
-        width="narrow"
-        submit-label="Save"
-        :busy="savingName"
-        @update:open="nameDialog = null"
-        @submit="saveName"
-      >
-        <div class="field">
-          <label class="label" for="list-name">Name</label>
-          <input id="list-name" v-model="listName" class="input" maxlength="60" />
-          <p v-if="nameError" class="help is-danger" role="alert">{{ nameError }}</p>
-        </div>
-      </KitDialog>
+      <FavoriteItems v-bind="shown" @retry="load" @update:page="goTo(selected?.listId, $event)" />
     </div>
-  </section>
+
+    <KitDialog
+      :open="nameDialog !== null"
+      :title="nameDialog === 'create' ? 'New list' : 'Rename the list'"
+      width="narrow"
+      submit-label="Save"
+      :busy="savingName"
+      @update:open="nameDialog = null"
+      @submit="saveName"
+    >
+      <KitFormField v-slot="field" label="Name" :error="nameError" required>
+        <KitTextField v-model="listName" v-bind="field" maxlength="60" />
+      </KitFormField>
+    </KitDialog>
+  </div>
 </template>
-
-<style scoped>
-/* The grid lives in style.css as `.media-grid`, shared with GalleryView. */
-.favorites-note {
-  max-width: 70ch;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--sp-2);
-  font-size: var(--t-sm);
-  color: var(--text-3);
-  margin-bottom: var(--sp-4);
-}
-
-.list-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-  margin-bottom: var(--sp-4);
-}
-
-.list-tabs .button.is-selected {
-  background: var(--surface-3);
-  border-color: var(--border-strong);
-}
-
-.list-count {
-  margin-left: var(--sp-2);
-  color: var(--text-3);
-}
-</style>

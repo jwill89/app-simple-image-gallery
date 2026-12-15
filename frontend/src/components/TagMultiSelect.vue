@@ -1,37 +1,37 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onBeforeUnmount, useTemplateRef } from 'vue'
-import {
-  ComboboxRoot,
-  ComboboxAnchor,
-  ComboboxInput,
-  ComboboxPortal,
-  ComboboxContent,
-  ComboboxViewport,
-  ComboboxItem,
-  ComboboxEmpty,
-} from 'reka-ui'
+import { computed, nextTick, ref, useId, useTemplateRef, watch } from 'vue'
+import { KitCombobox } from '@jwill89/shared-components-vue'
 import { useGalleryStore, type Tag } from '../stores/gallery'
+import { useTagSearch } from '../composables/useTagSearch'
 import { getCategoryClassById } from '../constants/categories'
+import TagBadge from './TagBadge.vue'
 
 /**
- * Tag picker with include/exclude support.
+ * A box that searches the gallery's tags and collects the ones picked, each shown as a badge.
  *
- * `modelValue` holds signed tag IDs: a negative ID means the tag is excluded
- * from the search (rendered struck through, serialized as `-name`).
- *
- * The listbox mechanics come from Reka UI's Combobox, which exposes listbox
- * roles and `aria-activedescendant` and needs no `setTimeout` on blur to let a
- * click land before the dropdown closes (such a timer races its own click
- * handler and is invisible to screen readers). The negation behavior is ours
- * — Reka has no concept of a negative selection — so it stays custom.
+ * `modelValue` holds tag ids. With `excludable`, a negative id is a tag to leave out of a
+ * search: typing `-` before a name picks it that way, and right-clicking its badge turns it
+ * round. The kit's KitCombobox knows no such choice, so it is asked for one tag at a time,
+ * with none chosen, and the picks are kept and drawn here.
  */
 const props = withDefaults(
   defineProps<{
     modelValue: number[]
+    /** What names the box where no KitFormField around it does: "Search tags". */
+    label?: string
+    /** The box's id and what describes it, from a KitFormField. */
+    id?: string
+    describedBy?: string
+    invalid?: boolean
+    /** Tags never offered, such as the ones an item already has. */
     excludeTagIds?: number[]
     placeholder?: string
+    excludable?: boolean
   }>(),
   {
+    label: undefined,
+    id: undefined,
+    describedBy: undefined,
     excludeTagIds: () => [],
     placeholder: 'Search tags...',
   },
@@ -43,132 +43,97 @@ const emit = defineEmits<{
 }>()
 
 const store = useGalleryStore()
+const madeId = useId()
+const boxId = computed(() => props.id ?? madeId)
+const box = useTemplateRef<HTMLElement>('box')
 
-/** Matches shown at once; more come from typing more. */
-const RESULT_LIMIT = 20
-/** Wait this long after a keystroke before asking the server. */
-const SEARCH_DELAY_MS = 150
+const typed = ref('')
+const negating = computed(() => props.excludable && typed.value.trimStart().startsWith('-'))
 
-const searchTerm = ref('')
-const open = ref(false)
-/** The part of ComboboxRoot's exposed API this uses. */
-const combobox = useTemplateRef<{ highlightFirstItem?: () => void }>('combobox')
+const { tags, waiting, emptyText, search, searchNow } = useTagSearch(() => [
+  ...props.excludeTagIds,
+  ...props.modelValue.map((id) => Math.abs(id)),
+])
 
-/** A leading `-` in the input means "add the next pick as an exclusion". */
-const negating = computed(() => searchTerm.value.trimStart().startsWith('-'))
+const options = computed(() =>
+  tags.value.map((tag) => ({
+    value: negating.value ? -tag.tagId : tag.tagId,
+    label: negating.value ? `-${tag.tagName}` : tag.tagName,
+    tag,
+  })),
+)
 
-/**
- * The server's best matches for what's typed (exact, then prefix, then
- * containing), leaving out tags already picked. The gallery has thousands of
- * tags, so the picker searches rather than filtering a list of them all.
- */
-const filteredTags = ref<Tag[]>([])
-let searchSeq = 0
-let searchTimer: ReturnType<typeof setTimeout> | undefined
+function onSearch(text: string) {
+  typed.value = text
+  search(negating.value ? text.trimStart().slice(1) : text)
+}
 
-async function search() {
-  let query = searchTerm.value.trim()
-  if (query.startsWith('-')) {
-    query = query.substring(1).trim()
-  }
-  const usedIds = [...props.excludeTagIds, ...props.modelValue.map((id) => Math.abs(id))]
-
-  // Only the latest search's answer counts; an earlier one may arrive later.
-  const seq = ++searchSeq
-  try {
-    const tags = await store.searchTags(query, usedIds, RESULT_LIMIT)
-    if (seq !== searchSeq) {
-      return
-    }
-    filteredTags.value = tags
-    // Enter picks the best match for what's typed. Reka highlights the first
-    // item only when the list goes from empty to not, and these arrive after
-    // the keystroke, replacing the last ones, so highlight it here.
-    if (query !== '') {
-      await nextTick()
-      combobox.value?.highlightFirstItem?.()
-    }
-  } catch {
-    if (seq === searchSeq) {
-      filteredTags.value = []
-    }
+/** The first matches, before anything is typed, once the box is used at all. */
+function onFocus(event: FocusEvent) {
+  if (event.target instanceof HTMLInputElement && typed.value === '') {
+    void searchNow('')
   }
 }
 
-function searchSoon() {
-  clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => void search(), SEARCH_DELAY_MS)
-}
-
-// By content: a parent may hand over an equal array anew (TagSearchInput's
-// computed does whenever a lookup adds tags), and that is no reason to search.
-watch([searchTerm, () => props.modelValue.join(), () => props.excludeTagIds.join()], searchSoon)
-watch(open, (isOpen) => {
-  if (isOpen) {
-    void search()
-  }
-})
-onBeforeUnmount(() => {
-  clearTimeout(searchTimer)
-})
-
-/** Represents a selected tag, either included or excluded. */
-interface SelectedTag extends Tag {
-  negated: boolean
-}
-
-// A chip needs its tag's name and category: look up any not seen yet.
+// A badge needs its tag's name and category: look up any not seen yet.
 watch(
   () => props.modelValue.join(),
   () => void store.loadTagsById(props.modelValue.map((id) => Math.abs(id))),
   { immediate: true },
 )
 
-const selectedTagObjects = computed<SelectedTag[]>(() =>
-  props.modelValue
-    .map((id) => {
-      const negated = id < 0
-      const tag = store.tagById(Math.abs(id))
-      return tag ? { ...tag, negated } : undefined
-    })
-    .filter((t): t is SelectedTag => t !== undefined),
+const chosen = computed(() =>
+  props.modelValue.flatMap((id) => {
+    const tag = store.tagById(Math.abs(id))
+    return tag ? [{ id, tag }] : []
+  }),
 )
 
-function onSelectTag(tag: Tag) {
-  const id = negating.value ? -tag.tagId : tag.tagId
-  emit('update:modelValue', [...props.modelValue, id])
-  searchTerm.value = ''
-}
-
-function removeTag(signedId: number) {
-  emit(
-    'update:modelValue',
-    props.modelValue.filter((id) => id !== signedId),
-  )
-}
-
-function toggleNegate(signedId: number) {
-  emit(
-    'update:modelValue',
-    props.modelValue.map((id) => (id === signedId ? -id : id)),
-  )
-}
-
-/**
- * Enter submits the search, but only when the listbox isn't offering a choice —
- * otherwise Reka's own Enter handling should win and pick the highlighted tag.
- */
-function onEnter() {
-  if (open.value && filteredTags.value.length > 0) {
-    return
+function pick(id: number | null) {
+  if (id !== null) {
+    emit('update:modelValue', [...props.modelValue, id])
   }
-  if (props.modelValue.length > 0) {
+}
+
+async function remove(id: number) {
+  emit(
+    'update:modelValue',
+    props.modelValue.filter((other) => other !== id),
+  )
+  // Its button is gone, so the focus goes back to the box.
+  await nextTick()
+  box.value?.querySelector('input')?.focus()
+}
+
+function turnRound(id: number) {
+  emit(
+    'update:modelValue',
+    props.modelValue.map((other) => (other === id ? -id : other)),
+  )
+}
+
+function title(id: number, tag: Tag): string | undefined {
+  if (!props.excludable) {
+    return undefined
+  }
+  return id < 0
+    ? `Excluding ${tag.tagName} (right-click to include it)`
+    : `Including ${tag.tagName} (right-click to exclude it)`
+}
+
+function isEmptyBox(event: KeyboardEvent): boolean {
+  return event.target instanceof HTMLInputElement && event.target.value === ''
+}
+
+/** Enter with an option highlighted picks it and never gets here. */
+function onEnter(event: KeyboardEvent) {
+  if (isEmptyBox(event) && props.modelValue.length > 0) {
     emit('submit')
   }
 }
 
-function onBackspace() {
-  if (searchTerm.value === '' && props.modelValue.length > 0) {
+function onBackspace(event: KeyboardEvent) {
+  if (isEmptyBox(event)) {
     emit('update:modelValue', props.modelValue.slice(0, -1))
   }
 }
@@ -176,141 +141,70 @@ function onBackspace() {
 
 <template>
   <div class="tag-multiselect">
-    <div class="field has-addons">
-      <div class="control is-expanded">
-        <!-- `model-value` is pinned to null on purpose. Selection lives in this
-             component's own signed-ID array (negatives = excluded), so if the
-             root were allowed to hold a selection the input would render the
-             raw tagId next to the chip. The filter text is bound on
-             ComboboxInput — ComboboxRoot has no `searchTerm` prop in Reka 2.x. -->
-        <ComboboxRoot
-          ref="combobox"
-          v-model:open="open"
-          :model-value="null"
-          ignore-filter
-          :reset-search-term-on-blur="false"
-          open-on-focus
-          open-on-click
-        >
-          <ComboboxAnchor class="tag-input-wrapper">
-            <!-- Right-click is a shortcut: typing a leading `-` in the input
-                 excludes a tag from the keyboard. -->
-            <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- right-click is only a shortcut; the keyboard route is the leading `-` -->
-            <span
-              v-for="tag in selectedTagObjects"
-              :key="tag.tagId"
-              class="tag"
-              :class="
-                tag.negated ? ['tag--neutral', 'tag-negated'] : getCategoryClassById(tag.categoryId)
-              "
-              :title="
-                tag.negated
-                  ? `Excluding: ${tag.tagName} (right-click to include)`
-                  : `Including: ${tag.tagName} (right-click to exclude)`
-              "
-              @contextmenu.prevent="toggleNegate(tag.negated ? -tag.tagId : tag.tagId)"
-            >
-              <template v-if="tag.negated">-</template>{{ tag.tagName }}
-              <button
-                type="button"
-                class="delete is-small"
-                :aria-label="`Remove ${tag.tagName}`"
-                @click.stop="removeTag(tag.negated ? -tag.tagId : tag.tagId)"
-              />
-            </span>
-
-            <ComboboxInput
-              v-model="searchTerm"
-              class="tag-multiselect-input"
-              :placeholder="placeholder"
-              @keydown.enter="onEnter"
-              @keydown.backspace="onBackspace"
-            />
-          </ComboboxAnchor>
-
-          <!-- Portalled: this lives inside `nav.navbar`, which is
-               `position: fixed; z-index: 30` and therefore a stacking context —
-               an un-portalled dropdown is trapped beneath the page no matter
-               what z-index it carries. -->
-          <ComboboxPortal>
-            <ComboboxContent class="tag-dropdown" position="popper" align="start" :side-offset="4">
-              <ComboboxViewport>
-                <ComboboxItem
-                  v-for="tag in filteredTags"
-                  :key="tag.tagId"
-                  class="tag-dropdown-item"
-                  :value="tag.tagId"
-                  @select="onSelectTag(tag)"
-                >
-                  <span class="tag is-small" :class="getCategoryClassById(tag.categoryId)">
-                    {{ tag.tagName }}
-                  </span>
-                </ComboboxItem>
-
-                <ComboboxEmpty class="tag-dropdown-footer">No matching tags</ComboboxEmpty>
-
-                <div v-if="filteredTags.length === RESULT_LIMIT" class="tag-dropdown-footer">
-                  Type to filter more results…
-                </div>
-              </ComboboxViewport>
-            </ComboboxContent>
-          </ComboboxPortal>
-        </ComboboxRoot>
-      </div>
-      <slot name="actions" :selected-count="modelValue.length" />
+    <div ref="box" class="tag-multiselect-box">
+      <label v-if="label" class="visually-hidden" :for="boxId">{{ label }}</label>
+      <KitCombobox
+        :id="boxId"
+        class="tag-multiselect-input"
+        :described-by="describedBy"
+        :invalid="invalid"
+        :model-value="null"
+        :options="options"
+        search
+        :loading="waiting"
+        :empty-text="emptyText"
+        :placeholder="placeholder"
+        @search="onSearch"
+        @update:model-value="pick"
+        @focusin="onFocus"
+        @keydown.enter="onEnter"
+        @keydown.backspace="onBackspace"
+      >
+        <template #option="{ option }">
+          <span class="tag-chip" :class="getCategoryClassById(option.tag.categoryId)">
+            {{ option.label }}
+          </span>
+        </template>
+      </KitCombobox>
+      <slot name="actions" />
     </div>
+    <ul v-if="chosen.length > 0" class="tag-cloud" aria-label="Chosen tags">
+      <li v-for="{ id: signedId, tag } in chosen" :key="tag.tagId">
+        <TagBadge
+          :tag-id="tag.tagId"
+          :tag-name="tag.tagName"
+          :category-id="tag.categoryId"
+          :excluded="signedId < 0"
+          :title="title(signedId, tag)"
+          plain
+          removable
+          @remove="remove(signedId)"
+          @contextmenu.prevent="excludable && turnRound(signedId)"
+        />
+      </li>
+    </ul>
   </div>
 </template>
 
 <style scoped>
 .tag-multiselect {
-  position: relative;
-}
-
-.tag-input-wrapper {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--sp-1);
-  padding: 3px var(--sp-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  min-height: 2.125rem;
-  max-height: 120px;
-  overflow-y: auto;
-  cursor: text;
-  width: 100%;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
 }
 
-.tag-input-wrapper:focus-within {
-  border-color: var(--focus);
-  box-shadow: var(--focus-ring);
+/* The whole width, with the picks under it, unless what holds it gives it less, which lets
+   them sit beside it. */
+.tag-multiselect-box {
+  display: flex;
+  flex: 0 1 var(--tag-multiselect-width, 100%);
+  gap: var(--sp-1);
+  min-width: 0;
 }
 
 .tag-multiselect-input {
-  flex: 1;
-  min-width: 7rem;
-  border: none;
-  outline: none;
-
-  /* Inherit the app's family: re-declaring Bulma's stack would render text typed
-     here in a different typeface from every other input. */
-  font-family: inherit;
-  font-size: var(--t-md);
-  padding: 2px;
-  background: transparent;
-  color: var(--text-1);
-}
-
-.tag-multiselect-input::placeholder {
-  color: var(--text-3);
-}
-
-/* `.tag-dropdown*` lives in style.css — it renders through a Teleport, which
-   scoped styles cannot reach. */
-
-.tag-negated {
-  text-decoration: line-through;
+  flex: 1 1 0;
 }
 </style>

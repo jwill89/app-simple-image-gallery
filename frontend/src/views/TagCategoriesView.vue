@@ -1,15 +1,20 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import {
+  KitAlert,
+  KitButton,
+  KitDataTable,
   KitDialog,
-  KitErrorState,
-  KitLoadingState,
+  KitFormField,
+  KitNumberField,
   KitPageHeader,
-  KitTooltip,
+  KitTextField,
+  KitTextarea,
   confirm,
   useToast,
 } from '@jwill89/shared-components-vue'
-import { useApi, getErrorMessage } from '../composables/useApi'
+import type { KitColumn } from '@jwill89/shared-components-vue'
+import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
 import { useGalleryStore } from '../stores/gallery'
 import { endpoints } from '../api/endpoints'
 import type { TagCategory } from '../types'
@@ -24,91 +29,90 @@ const auth = useAuthStore()
 // Editing is an admin's.
 const authenticated = computed(() => auth.isAdmin)
 const loading = ref(false)
-const loadError = ref<string | null>(null)
+const loadError = ref<string>()
 const categories = ref<TagCategory[]>([])
 
-// Modal state
+const columns = computed<KitColumn<TagCategory>[]>(() => [
+  { key: 'sortOrder', label: 'Order', align: 'end', width: '5rem' },
+  { key: 'categoryName', label: 'Name', rowHeader: true },
+  { key: 'description', label: 'Description' },
+  { key: 'categoryId', label: 'ID', align: 'end', width: '4rem' },
+  ...(authenticated.value
+    ? [{ key: 'actions', label: 'Actions', hideLabel: true, align: 'end' } as const]
+    : []),
+])
+
+// The dialog that makes one or edits it
 const showModal = ref(false)
-const formMode = ref<'new' | 'edit'>('new')
-const formId = ref(0)
-const formName = ref('')
-const formColor = ref('white')
-const formDescription = ref('')
-const formSortOrder = ref(0)
-const formHelp = ref('')
-const formHelpClass = ref('')
-const formLoading = ref(false)
+const editing = ref<TagCategory | null>(null)
+const form = reactive<{
+  name: string
+  color: string
+  description: string
+  sortOrder: number | undefined
+}>({ name: '', color: 'neutral', description: '', sortOrder: 0 })
+const errors = reactive({ name: '', save: '' })
+const saving = ref(false)
 
 /** The category whose removal is under way. */
 const deleting = ref<number | null>(null)
 
 async function loadCategories() {
   loading.value = true
-  loadError.value = null
   try {
     categories.value = (await api.get<TagCategory[]>(endpoints.tagCategories.list)) ?? []
+    loadError.value = undefined
   } catch (e) {
     loadError.value = getErrorMessage(e)
+    categories.value = []
   } finally {
     loading.value = false
   }
 }
 
-function openNewModal() {
-  formMode.value = 'new'
-  formId.value = 0
-  formName.value = ''
-  formColor.value = 'neutral'
-  formDescription.value = ''
-  formSortOrder.value =
-    categories.value.length > 0 ? Math.max(...categories.value.map((c) => c.sortOrder ?? 0)) + 1 : 0
-  formHelp.value = ''
-  formHelpClass.value = ''
-  showModal.value = true
-}
-
-function openEditModal(cat: TagCategory) {
-  formMode.value = 'edit'
-  formId.value = cat.categoryId
-  formName.value = cat.categoryName
-  formColor.value = cat.color ?? 'neutral'
-  formDescription.value = cat.description ?? ''
-  formSortOrder.value = cat.sortOrder ?? 0
-  formHelp.value = ''
-  formHelpClass.value = ''
+function openForm(cat: TagCategory | null) {
+  editing.value = cat
+  Object.assign(form, {
+    name: cat?.categoryName ?? '',
+    color: cat?.color ?? 'neutral',
+    description: cat?.description ?? '',
+    // A new one goes last.
+    sortOrder: cat?.sortOrder ?? Math.max(-1, ...categories.value.map((c) => c.sortOrder ?? 0)) + 1,
+  })
+  Object.assign(errors, { name: '', save: '' })
   showModal.value = true
 }
 
 async function submitForm() {
-  if (!formName.value.trim()) {
-    formHelp.value = 'Category name is required.'
-    formHelpClass.value = 'is-danger'
+  const name = form.name.trim()
+  Object.assign(errors, { name: name === '' ? 'Give the category a name.' : '', save: '' })
+  if (errors.name) {
     return
   }
 
-  formLoading.value = true
+  saving.value = true
   try {
     const payload = {
-      categoryName: formName.value.trim(),
-      color: formColor.value,
-      description: formDescription.value.trim(),
-      sortOrder: formSortOrder.value,
+      categoryName: name,
+      color: form.color,
+      description: form.description.trim(),
+      sortOrder: form.sortOrder ?? 0,
     }
 
-    if (formMode.value === 'edit') {
-      await api.patch<TagCategory>(endpoints.tagCategories.byId(formId.value), payload)
+    if (editing.value) {
+      await api.patch<TagCategory>(endpoints.tagCategories.byId(editing.value.categoryId), payload)
     } else {
       await api.post<TagCategory>(endpoints.tagCategories.list, payload)
     }
-    await loadCategories()
     showModal.value = false
+    toast.success(`${editing.value ? 'Saved' : 'Created'} the category "${name}"`)
+    await loadCategories()
     void store.refreshTags()
-    toast.success(formMode.value === 'edit' ? 'Updated the category' : 'Created the category')
   } catch (e) {
-    formHelp.value = getErrorMessage(e, 'Error saving category.')
-    formHelpClass.value = 'is-danger'
+    errors.name = getFieldError(e, 'categoryName')
+    errors.save = errors.name ? '' : getErrorMessage(e)
   } finally {
-    formLoading.value = false
+    saving.value = false
   }
 }
 
@@ -139,201 +143,112 @@ onMounted(loadCategories)
 </script>
 
 <template>
-  <section class="section">
-    <div class="container is-wide">
-      <KitLoadingState v-if="loading" class="page-loading" />
+  <div>
+    <KitPageHeader
+      title="Tag Categories"
+      :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
+      description="Every tag is in one category, which gives it its color wherever it appears."
+    >
+      <template v-if="authenticated" #actions>
+        <KitButton variant="primary" @click="openForm(null)">
+          <template #icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+          New category
+        </KitButton>
+      </template>
+    </KitPageHeader>
 
-      <KitErrorState
-        v-else-if="loadError !== null"
-        title="Couldn't load the categories"
-        :message="loadError"
-        @retry="loadCategories"
-      />
-
-      <template v-else>
-        <KitPageHeader
-          title="Tag Categories"
-          :crumbs="[{ label: 'Tags', to: { name: 'tags' } }]"
-          description="Manage the tag categories used throughout the gallery. Each category has a display color, which is how tags are color-coded everywhere they appear."
-        >
-          <template v-if="authenticated" #actions>
-            <button type="button" class="button is-primary" @click="openNewModal">
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
-              <span>New Category</span>
-            </button>
-          </template>
-        </KitPageHeader>
-
-        <!-- Categories Table -->
-        <div class="table-container">
-          <table class="table is-striped is-hoverable is-fullwidth">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Order</th>
-                <th>Name</th>
-                <th>Description</th>
-                <th v-if="authenticated" class="has-text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="cat in categories" :key="cat.categoryId">
-                <td>{{ cat.categoryId }}</td>
-                <td>{{ cat.sortOrder }}</td>
-                <td>
-                  <span class="tag is-medium" :class="colorToTagClass(cat.color)">{{
-                    cat.categoryName
-                  }}</span>
-                </td>
-                <td>{{ cat.description }}</td>
-                <td v-if="authenticated" class="has-text-right">
-                  <div class="buttons are-small is-right">
-                    <KitTooltip text="Edit category">
-                      <button
-                        type="button"
-                        class="button"
-                        aria-label="Edit category"
-                        @click="openEditModal(cat)"
-                      >
-                        <span class="icon"><font-awesome-icon icon="fa-solid fa-pen" /></span>
-                      </button>
-                    </KitTooltip>
-                    <KitTooltip text="Delete category">
-                      <button
-                        type="button"
-                        class="button is-danger"
-                        :class="{ 'is-loading': deleting === cat.categoryId }"
-                        :disabled="deleting === cat.categoryId"
-                        aria-label="Delete category"
-                        @click="deleteCategory(cat)"
-                      >
-                        <span class="icon"><font-awesome-icon icon="fa-solid fa-trash" /></span>
-                      </button>
-                    </KitTooltip>
-                  </div>
-                </td>
-              </tr>
-              <tr v-if="categories.length === 0">
-                <td :colspan="authenticated ? 5 : 4" class="has-text-centered has-text-grey">
-                  No categories defined.
-                </td>
-              </tr>
-            </tbody>
-          </table>
+    <KitDataTable
+      :rows="categories"
+      :columns="columns"
+      row-key="categoryId"
+      label="Tag categories"
+      :loading="loading"
+      :error="loadError"
+      error-title="Couldn't load the categories"
+      empty-title="No categories yet"
+      stack-below="40rem"
+      @retry="loadCategories"
+    >
+      <template #cell-categoryName="{ row }">
+        <span class="tag-chip" :class="colorToTagClass(row.color)">{{ row.categoryName }}</span>
+      </template>
+      <template #cell-actions="{ row }">
+        <div class="row-actions">
+          <KitButton variant="plain" size="small" @click="openForm(row)">
+            Edit <span class="visually-hidden">{{ row.categoryName }}</span>
+          </KitButton>
+          <KitButton
+            variant="plain"
+            size="small"
+            :loading="deleting === row.categoryId"
+            @click="deleteCategory(row)"
+          >
+            Delete <span class="visually-hidden">{{ row.categoryName }}</span>
+          </KitButton>
         </div>
       </template>
+    </KitDataTable>
 
-      <KitDialog
-        v-model:open="showModal"
-        :title="formMode === 'edit' ? 'Edit Category' : 'New Category'"
-        :submit-label="formMode === 'edit' ? 'Save Changes' : 'Create Category'"
-        :busy="formLoading"
-        @submit="submitForm"
+    <KitDialog
+      v-model:open="showModal"
+      :title="editing ? 'Edit category' : 'New category'"
+      :submit-label="editing ? 'Save' : 'Create category'"
+      :busy="saving"
+      @submit="submitForm"
+    >
+      <KitFormField v-slot="field" label="Name" :error="errors.name" required>
+        <KitTextField v-model="form.name" v-bind="field" autocomplete="off" />
+      </KitFormField>
+      <KitFormField v-slot="field" label="Color" group>
+        <div :id="field.id" class="cluster" role="radiogroup" :aria-labelledby="field.labelledBy">
+          <label
+            v-for="color in VALID_COLORS"
+            :key="color"
+            class="tag-chip color-choice"
+            :class="colorToTagClass(color)"
+          >
+            <input v-model="form.color" type="radio" name="category-color" :value="color" />
+            {{ color }}
+          </label>
+        </div>
+      </KitFormField>
+      <KitFormField
+        v-slot="field"
+        label="Description"
+        hint="Shown beside the category in the guide to the tag colors."
       >
-        <div class="field">
-          <label class="label" for="category-name">Category Name</label>
-          <div class="control">
-            <input
-              id="category-name"
-              v-model="formName"
-              class="input"
-              type="text"
-              placeholder="e.g. Artist"
-            />
-          </div>
-        </div>
-        <div class="field">
-          <p id="category-color-label" class="label">Display Color</p>
-          <div class="color-picker" role="group" aria-labelledby="category-color-label">
-            <button
-              v-for="c in VALID_COLORS"
-              :key="c"
-              type="button"
-              class="tag is-medium color-swatch"
-              :class="[colorToTagClass(c), { 'is-selected-swatch': formColor === c }]"
-              :title="c"
-              @click="formColor = c"
-            >
-              {{ c }}
-            </button>
-          </div>
-          <p class="help mt-2">
-            Preview:
-            <span class="tag is-medium" :class="colorToTagClass(formColor)">{{
-              formName || 'Sample'
-            }}</span>
-          </p>
-        </div>
-        <div class="field">
-          <label class="label" for="category-description">Description</label>
-          <div class="control">
-            <textarea
-              id="category-description"
-              v-model="formDescription"
-              class="textarea"
-              rows="2"
-              placeholder="Brief description shown in the tag help modal"
-            />
-          </div>
-        </div>
-        <div class="field">
-          <label class="label" for="category-sort-order">Sort Order</label>
-          <div class="control">
-            <input
-              id="category-sort-order"
-              v-model.number="formSortOrder"
-              class="input"
-              type="number"
-              min="0"
-            />
-          </div>
-          <p class="help">
-            Controls display order in the help modal and tag sorting. Lower numbers appear first.
-          </p>
-        </div>
-        <p v-if="formHelp" class="help" :class="formHelpClass">
-          {{ formHelp }}
-        </p>
-      </KitDialog>
-    </div>
-  </section>
+        <KitTextarea v-model="form.description" v-bind="field" :rows="2" />
+      </KitFormField>
+      <KitFormField
+        v-slot="field"
+        label="Place in the order"
+        hint="Categories and their tags are listed lowest first."
+      >
+        <KitNumberField v-model="form.sortOrder" v-bind="field" :min="0" />
+      </KitFormField>
+      <KitAlert v-if="errors.save" tone="error" title="Couldn't save the category" live>
+        {{ errors.save }}
+      </KitAlert>
+    </KitDialog>
+  </div>
 </template>
 
 <style scoped>
-.color-picker {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.color-swatch {
-  cursor: pointer;
-  border: 2px solid transparent;
-  transition:
-    border-color 0.15s,
-    transform 0.15s;
-  font-size: 0.7rem !important;
+/* Each color as a tag would wear it, with its radio button in it: the kit's own choices
+   show words alone. */
+.color-choice {
+  gap: var(--sp-2);
+  min-height: 2.75rem;
+  padding-inline: var(--sp-3);
+  font-size: var(--t-md);
   text-transform: capitalize;
+  cursor: pointer;
 }
 
-.color-swatch:hover {
-  transform: scale(1.08);
-}
-
-.color-swatch.is-selected-swatch {
-  border-color: var(--text-1);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-1) 50%, transparent);
-  transform: scale(1.08);
-}
-
-/* The picked swatch keeps its larger size; nothing grows on hover. */
-@media (prefers-reduced-motion: reduce) {
-  .color-swatch {
-    transition: none;
-  }
-
-  .color-swatch:hover:not(.is-selected-swatch) {
-    transform: none;
-  }
+.color-choice input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: currentcolor;
 }
 </style>

@@ -15,7 +15,7 @@ onErrorCaptured((err) => {
 
 <template>
   <slot v-if="error === null" />
-  <section v-else class="section">
+  <div v-else class="page">
     <KitErrorState title="Something went wrong" :message="error" @retry="error = null" />
-  </section>
+  </div>
 </template>

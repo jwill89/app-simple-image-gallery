@@ -3,12 +3,23 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   KitAlert,
+  KitButton,
+  KitDescriptionItem,
+  KitDescriptionList,
   KitDialog,
   KitErrorState,
+  KitFormField,
+  KitIconButton,
   KitLoadingState,
+  KitMenu,
+  KitMenuItem,
+  KitRadioGroup,
   KitSpinner,
+  KitTextField,
   KitTooltip,
   confirm,
+  copyText,
+  openLightbox,
   useToast,
 } from '@jwill89/shared-components-vue'
 import { useMediaTags } from '../composables/useMediaTags'
@@ -18,13 +29,11 @@ import { useFavoritesStore } from '../stores/favorites'
 import { useAuthStore } from '../stores/auth'
 import { useAccountStore } from '../stores/account'
 import { endpoints } from '../api/endpoints'
+import { takesArrows } from '../keys'
 import type { DanbooruFetchResult, Media, Tag } from '../types'
 import TagMultiSelect from '../components/TagMultiSelect.vue'
 import TagBadge from '../components/TagBadge.vue'
 import TagCategoryLegend from '../components/TagCategoryLegend.vue'
-import AppLightbox from '../components/AppLightbox.vue'
-import AppMenu from '../components/AppMenu.vue'
-import AppMenuItem from '../components/AppMenuItem.vue'
 
 const props = defineProps<{
   mediaId: number
@@ -39,8 +48,6 @@ const favorites = useFavoritesStore()
 const { tags, mediaItem, loading, loadError, fetchMediaAndTags, addTags, removeTag } =
   useMediaTags()
 
-const showHelpModal = ref(false)
-const showLightbox = ref(false)
 const auth = useAuthStore()
 const account = useAccountStore()
 // The overflow menu's actions (Danbooru import, delete) are an admin's.
@@ -48,13 +55,21 @@ const authenticated = computed(() => auth.isAdmin)
 const mediaUrl = ref('')
 const mediaReady = ref(false)
 const selectedTagIds = ref<number[]>([])
+const addError = ref('')
 
 // Danbooru fetch modal
+const LOOKUPS = [
+  {
+    value: 'auto' as const,
+    label: 'By the file',
+    hint: 'Looks for its MD5 hash, then for a picture that looks like it (IQDB).',
+  },
+  { value: 'post_id' as const, label: 'By the post you name' },
+]
 const showDanbooruModal = ref(false)
 const danbooruMode = ref<'auto' | 'post_id'>('auto')
 const danbooruPostId = ref('')
 const danbooruFetching = ref(false)
-/** Field validation — belongs beside the input, as `.help.is-danger`. */
 const postIdError = ref('')
 /**
  * Import failure — stays in the dialog that caused it, so the reason is still
@@ -277,13 +292,29 @@ async function newRandom() {
   }
 }
 
+/** The image over the whole screen, which its own click or press asks for. */
+function enlarge() {
+  openLightbox([
+    {
+      src: mediaUrl.value,
+      alt: mediaAltText.value,
+      caption: dimensions.value,
+      href: fullPath.value,
+    },
+  ])
+}
+
 async function onAddTags() {
   if (selectedTagIds.value.length === 0) {
+    addError.value = 'Pick a tag to add first.'
     return
   }
   await addTags(props.mediaId, [...selectedTagIds.value])
   selectedTagIds.value = []
 }
+watch([selectedTagIds, () => props.mediaId], () => {
+  addError.value = ''
+})
 
 // Removing a tag is trivially reversible, so skip a blocking confirm and offer an
 // Undo toast instead — far less friction when cleaning up a list. A run of removals
@@ -338,16 +369,11 @@ async function copyHash() {
   if (!hash) {
     return
   }
-  try {
-    await navigator.clipboard.writeText(hash)
+  if (await copyText(hash)) {
     toast.success('Copied the MD5 hash')
-  } catch {
+  } else {
     toast.error("Couldn't copy the hash", 'The browser refused to use the clipboard.')
   }
-}
-
-function onFetchTagsClick() {
-  openDanbooruModal()
 }
 
 /** True while the item is being deleted, so a second deletion can't start. */
@@ -449,7 +475,7 @@ async function fetchDanbooruTags() {
     if (danbooruMode.value === 'post_id') {
       const id = parseInt(danbooruPostId.value.trim(), 10)
       if (!id || id <= 0) {
-        postIdError.value = 'Please enter a valid Danbooru post ID.'
+        postIdError.value = 'Give the number of a Danbooru post.'
         danbooruFetching.value = false
         return
       }
@@ -483,7 +509,7 @@ async function fetchDanbooruTags() {
 // ── Keyboard navigation ────────────────────────────────────
 
 function onGlobalKeydown(e: KeyboardEvent) {
-  if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+  if (takesArrows(e)) {
     return
   }
   if (e.key === 'ArrowLeft') {
@@ -542,368 +568,324 @@ function onTouchEnd(e: TouchEvent) {
 </script>
 
 <template>
-  <section class="section">
-    <div class="container is-wide">
-      <h1 class="is-sr-only">{{ mediaAltText }}</h1>
-      <KitLoadingState v-if="loading && !mediaItem" class="page-loading" />
-      <template v-else-if="loadError !== null && !mediaItem">
-        <KitErrorState title="Couldn't load this media item" :message="loadError" @retry="load" />
-        <p class="has-text-centered mt-4">
-          <button type="button" class="button" @click="backToGallery">
-            <span class="icon"><font-awesome-icon icon="fa-solid fa-backward" /></span>
-            <span>Back to Gallery</span>
+  <div>
+    <h1 class="visually-hidden">{{ mediaAltText }}</h1>
+    <KitLoadingState v-if="loading && !mediaItem" class="page-loading" />
+    <div v-else-if="loadError !== null && !mediaItem" class="stack">
+      <KitErrorState title="Couldn't load this media item" :message="loadError" @retry="load" />
+      <div class="cluster cluster-center">
+        <KitButton @click="backToGallery">
+          <template #icon><font-awesome-icon icon="fa-solid fa-backward" /></template>
+          Back to the gallery
+        </KitButton>
+      </div>
+    </div>
+    <div v-else class="media-page">
+      <div class="media-page-item">
+        <KitAlert v-if="hidden" tone="warning" title="Hidden by your blocked tags" live>
+          It's tagged
+          {{ blockingTags.map((t) => t.tagName).join(', ') }}, which you block.
+          <template #actions>
+            <KitButton size="small" @click="revealed = true">Show it anyway</KitButton>
+          </template>
+        </KitAlert>
+        <figure
+          v-else
+          class="media-figure"
+          @touchstart.passive="onTouchStart"
+          @touchend.passive="onTouchEnd"
+        >
+          <div v-if="!mediaReady" class="media-placeholder"><KitSpinner /></div>
+          <!-- eslint-disable-next-line vuejs-accessibility/media-has-caption -- uploaded videos come without caption files, so there is no track to offer -->
+          <video
+            v-if="mediaUrl && isVideo(mediaUrl)"
+            controls
+            :src="mediaUrl"
+            :class="['media-fade', { 'is-loaded': mediaReady, 'thumb-blur': store.blurThumbnails }]"
+            @loadeddata="mediaReady = true"
+          />
+          <!-- Enlarging the media is the primary verb on this page, so the
+               image itself is the control. Videos keep their own controls,
+               so only images open the lightbox. -->
+          <button
+            v-else-if="mediaUrl"
+            type="button"
+            class="media-enlarge"
+            :aria-label="`Enlarge ${mediaAltText}`"
+            @click="enlarge"
+          >
+            <img
+              :src="mediaUrl"
+              :alt="mediaAltText"
+              :class="[
+                'media-fade',
+                { 'is-loaded': mediaReady, 'thumb-blur': store.blurThumbnails },
+              ]"
+              @load="mediaReady = true"
+            />
           </button>
-        </p>
-      </template>
-      <template v-else>
-        <div class="columns">
-          <div class="column is-three-fifths">
-            <KitAlert v-if="hidden" tone="warning" title="Hidden by your blocked tags" live>
-              It's tagged
-              {{ blockingTags.map((t) => t.tagName).join(', ') }}, which you block.
-              <template #actions>
-                <button type="button" class="button is-small" @click="revealed = true">
-                  Show it anyway
-                </button>
-              </template>
-            </KitAlert>
-            <figure
-              v-else
-              class="image tags-page-img"
-              @touchstart.passive="onTouchStart"
-              @touchend.passive="onTouchEnd"
-            >
-              <div v-if="!mediaReady" class="media-placeholder"><KitSpinner /></div>
-              <!-- eslint-disable-next-line vuejs-accessibility/media-has-caption -- uploaded videos come without caption files, so there is no track to offer -->
-              <video
-                v-if="mediaUrl && isVideo(mediaUrl)"
-                controls
-                :src="mediaUrl"
-                :class="[
-                  'media-fade',
-                  { 'is-loaded': mediaReady, 'thumb-blur': store.blurThumbnails },
-                ]"
-                @loadeddata="mediaReady = true"
-              />
-              <!-- Enlarging the media is the primary verb on this page, so the
-                   image itself is the control. Videos keep their own controls,
-                   so only images open the lightbox. -->
-              <img
-                v-else-if="mediaUrl"
-                :src="mediaUrl"
-                :alt="mediaAltText"
-                :class="[
-                  'media-fade',
-                  'is-zoomable',
-                  { 'is-loaded': mediaReady, 'thumb-blur': store.blurThumbnails },
-                ]"
-                role="button"
-                tabindex="0"
-                :aria-label="`Enlarge ${mediaAltText}`"
-                @load="mediaReady = true"
-                @click="showLightbox = true"
-                @keydown.enter.prevent="showLightbox = true"
-                @keydown.space.prevent="showLightbox = true"
-              />
-            </figure>
-          </div>
+        </figure>
+      </div>
 
-          <div class="column">
-            <!-- Toolbar: navigation on the left, actions on the right -->
-            <div class="media-toolbar">
-              <div class="toolbar-nav">
-                <button v-if="isRandomView" type="button" class="button" @click="newRandom">
-                  <span class="icon"><font-awesome-icon icon="fa-solid fa-shuffle" /></span>
-                  <span>New Random Media</span>
-                </button>
-                <button v-else type="button" class="button" @click="backToGallery">
-                  <span class="icon"><font-awesome-icon icon="fa-solid fa-backward" /></span>
-                  <span>Back</span>
-                </button>
-                <div v-if="hasGalleryContext" class="field has-addons mb-0">
-                  <div class="control">
-                    <KitTooltip text="Previous (← or swipe right)">
-                      <button
-                        type="button"
-                        class="button"
-                        :disabled="prevId == null"
-                        aria-label="Previous media"
-                        @click="navigatePrev"
-                      >
-                        <span class="icon"
-                          ><font-awesome-icon icon="fa-solid fa-arrow-left"
-                        /></span>
-                      </button>
-                    </KitTooltip>
-                  </div>
-                  <div class="control">
-                    <KitTooltip text="Next (→ or swipe left)">
-                      <button
-                        type="button"
-                        class="button"
-                        :disabled="nextId == null"
-                        aria-label="Next media"
-                        @click="navigateNext"
-                      >
-                        <span class="icon"
-                          ><font-awesome-icon icon="fa-solid fa-arrow-right"
-                        /></span>
-                      </button>
-                    </KitTooltip>
-                  </div>
-                </div>
-              </div>
-              <div class="toolbar-actions">
-                <button
-                  type="button"
-                  class="button"
-                  :class="{ 'is-fav': favorites.isFavorite(mediaId) }"
-                  :aria-pressed="favorites.isFavorite(mediaId)"
-                  :title="
-                    favorites.isFavorite(mediaId) ? 'Remove from favorites' : 'Add to favorites'
-                  "
-                  @click="void favorites.toggle(mediaId)"
+      <div class="stack stack-loose">
+        <!-- Toolbar: navigation on the left, actions on the right -->
+        <div class="cluster cluster-spread">
+          <div class="cluster">
+            <KitButton v-if="isRandomView" @click="newRandom">
+              <template #icon><font-awesome-icon icon="fa-solid fa-shuffle" /></template>
+              New random media
+            </KitButton>
+            <KitButton v-else @click="backToGallery">
+              <template #icon><font-awesome-icon icon="fa-solid fa-backward" /></template>
+              Back
+            </KitButton>
+            <template v-if="hasGalleryContext">
+              <KitTooltip text="← or swipe right">
+                <KitIconButton
+                  label="Previous media"
+                  variant="secondary"
+                  :disabled="prevId == null"
+                  @click="navigatePrev"
                 >
-                  <span class="icon">
-                    <font-awesome-icon
-                      :icon="
-                        favorites.isFavorite(mediaId) ? 'fa-solid fa-heart' : 'fa-regular fa-heart'
-                      "
-                    />
-                  </span>
-                  <span>{{ favorites.isFavorite(mediaId) ? 'Favorited' : 'Favorite' }}</span>
-                </button>
+                  <font-awesome-icon icon="fa-solid fa-arrow-left" />
+                </KitIconButton>
+              </KitTooltip>
+              <KitTooltip text="→ or swipe left">
+                <KitIconButton
+                  label="Next media"
+                  variant="secondary"
+                  :disabled="nextId == null"
+                  @click="navigateNext"
+                >
+                  <font-awesome-icon icon="fa-solid fa-arrow-right" />
+                </KitIconButton>
+              </KitTooltip>
+            </template>
+          </div>
+          <div class="cluster">
+            <KitButton
+              class="media-favorite"
+              :pressed="favorites.isFavorite(mediaId)"
+              @click="favorites.toggle(mediaId)"
+            >
+              <template #icon="{ pressed }">
+                <font-awesome-icon :icon="pressed ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" />
+              </template>
+              Favorite
+            </KitButton>
 
-                <AppMenu v-if="auth.isSignedIn" label="Add to a list">
-                  <template #trigger><font-awesome-icon icon="fa-solid fa-list-check" /></template>
-                  <AppMenuItem
-                    v-for="list in otherLists"
-                    :key="list.listId"
+            <KitMenu v-if="auth.isSignedIn" label="Add to a list">
+              <template #trigger-icon><font-awesome-icon icon="fa-solid fa-list-check" /></template>
+              <KitMenuItem
+                v-for="list in otherLists"
+                :key="list.listId"
+                @select="toggleInList(list.listId)"
+              >
+                <template #icon>
+                  <font-awesome-icon
                     :icon="
                       holding.has(list.listId) ? 'fa-solid fa-square-check' : 'fa-regular fa-square'
                     "
-                    @select="toggleInList(list.listId)"
-                  >
-                    {{ list.name }}
-                  </AppMenuItem>
-                  <AppMenuItem
-                    icon="fa-solid fa-folder-plus"
-                    @select="void router.push({ name: 'favorites' })"
-                  >
-                    {{ otherLists.length === 0 ? 'Make a list…' : 'Manage lists…' }}
-                  </AppMenuItem>
-                </AppMenu>
+                  />
+                </template>
+                {{ list.name
+                }}<span v-if="holding.has(list.listId)" class="visually-hidden"> (in it)</span>
+              </KitMenuItem>
+              <KitMenuItem :to="{ name: 'favorites' }">
+                <template #icon><font-awesome-icon icon="fa-solid fa-folder-plus" /></template>
+                {{ otherLists.length === 0 ? 'Make a list…' : 'Manage lists…' }}
+              </KitMenuItem>
+            </KitMenu>
 
-                <!-- Less-used / destructive admin actions live behind an overflow
-                     menu so they're not one stray click away. -->
-                <AppMenu v-if="authenticated" label="More actions">
-                  <AppMenuItem icon="fa-solid fa-cloud-arrow-down" @select="onFetchTagsClick">
-                    Fetch Tags…
-                  </AppMenuItem>
-                  <AppMenuItem icon="fa-solid fa-trash" danger @select="onDeleteClick">
-                    Delete Media…
-                  </AppMenuItem>
-                </AppMenu>
-              </div>
-            </div>
+            <!-- Less-used / destructive admin actions live behind an overflow
+                 menu so they're not one stray click away. -->
+            <KitMenu v-if="authenticated" label="More actions">
+              <KitMenuItem @select="openDanbooruModal">
+                <template #icon><font-awesome-icon icon="fa-solid fa-cloud-arrow-down" /></template>
+                Fetch tags…
+              </KitMenuItem>
+              <KitMenuItem danger @select="onDeleteClick">
+                <template #icon><font-awesome-icon icon="fa-solid fa-trash" /></template>
+                Delete media…
+              </KitMenuItem>
+            </KitMenu>
+          </div>
+        </div>
 
-            <!-- Six facts don't need a bordered grid: a table without a
-                 `.table-container` loses the date's timezone on a 375px screen
-                 and leaves the copy button outside the viewport. -->
-            <dl class="media-meta">
-              <div v-if="dimensions" class="media-meta-item">
-                <dt>Dimensions</dt>
-                <dd>{{ dimensions }}</dd>
-              </div>
-              <div v-if="formattedDuration" class="media-meta-item">
-                <dt>Duration</dt>
-                <dd>{{ formattedDuration }}</dd>
-              </div>
-              <div v-if="formattedFileSize" class="media-meta-item">
-                <dt>Size</dt>
-                <dd>{{ formattedFileSize }}</dd>
-              </div>
-              <div class="media-meta-item">
-                <dt>Added</dt>
-                <dd :title="fullDate">{{ formattedDate }}</dd>
-              </div>
-              <div class="media-meta-item is-hash">
-                <dt>MD5</dt>
-                <dd>
-                  <code>{{ mediaItem?.hash }}</code>
-                  <KitTooltip text="Copy MD5 hash">
-                    <button
-                      type="button"
-                      class="button is-ghost is-small hash-copy"
-                      aria-label="Copy MD5 hash"
-                      @click="copyHash"
-                    >
-                      <span class="icon is-small"
-                        ><font-awesome-icon icon="fa-regular fa-copy"
-                      /></span>
-                    </button>
-                  </KitTooltip>
-                </dd>
-              </div>
-              <div class="media-meta-item">
-                <dt>File</dt>
-                <dd>
-                  <a :href="fullPath" target="_blank"
-                    >Open full {{ isVideoItem ? 'video' : 'image' }}
-                    <font-awesome-icon icon="fa-solid fa-up-right-from-square" size="xs"
-                  /></a>
-                </dd>
-              </div>
-            </dl>
+        <KitDescriptionList class="media-facts">
+          <KitDescriptionItem v-if="dimensions" term="Dimensions">{{
+            dimensions
+          }}</KitDescriptionItem>
+          <KitDescriptionItem v-if="formattedDuration" term="Duration">{{
+            formattedDuration
+          }}</KitDescriptionItem>
+          <KitDescriptionItem v-if="formattedFileSize" term="Size">{{
+            formattedFileSize
+          }}</KitDescriptionItem>
+          <KitDescriptionItem term="Added">
+            <span :title="fullDate">{{ formattedDate }}</span>
+          </KitDescriptionItem>
+          <KitDescriptionItem term="MD5">
+            <code>{{ mediaItem?.hash }}</code>
+            <KitIconButton
+              label="Copy MD5 hash"
+              variant="plain"
+              size="small"
+              class="media-copy"
+              @click="copyHash"
+            >
+              <font-awesome-icon icon="fa-regular fa-copy" />
+            </KitIconButton>
+          </KitDescriptionItem>
+          <KitDescriptionItem term="File">
+            <a :href="fullPath" target="_blank"
+              >Open the full {{ isVideoItem ? 'video' : 'image' }}
+              <font-awesome-icon icon="fa-solid fa-up-right-from-square" size="xs"
+            /></a>
+          </KitDescriptionItem>
+        </KitDescriptionList>
 
-            <hr />
-
-            <!-- Add Tags -->
-            <h2 class="title is-6">Add Tags</h2>
+        <div class="stack stack-tight">
+          <KitFormField
+            v-slot="field"
+            label="Add tags"
+            hint="As many as you like."
+            :error="addError"
+          >
             <TagMultiSelect
               v-model="selectedTagIds"
+              v-bind="field"
               :exclude-tag-ids="appliedTagIds"
               placeholder="Search tags to add..."
               @submit="onAddTags"
             >
               <template #actions>
-                <div class="control">
-                  <button
-                    type="button"
-                    class="button is-primary"
-                    :disabled="selectedTagIds.length === 0"
-                    @click="onAddTags"
-                  >
-                    Add Tags
-                  </button>
-                </div>
+                <KitButton variant="primary" @click="onAddTags">Add</KitButton>
               </template>
             </TagMultiSelect>
-            <p class="help">
-              Add tags. Multiple tags are allowed.
-              <a
-                href="#"
-                role="button"
-                :aria-expanded="showHelpModal"
-                @click.prevent="showHelpModal = !showHelpModal"
-              >
-                {{ showHelpModal ? 'Hide tag help' : 'Show tag help' }}
-              </a>
-              to read more about tag categories, differentiated by colors.
-            </p>
+          </KitFormField>
+          <TagCategoryLegend />
+        </div>
 
-            <TagCategoryLegend v-if="showHelpModal" class="mt-3" @close="showHelpModal = false" />
-
-            <hr />
-
-            <!-- Current Tags -->
-            <h2 class="title is-6">Current Tags</h2>
-            <div v-if="tags.length === 0" class="has-text-grey">No tags applied yet.</div>
-            <div v-for="group in groupedTags" v-else :key="group.name" class="tag-group">
-              <h3 class="tag-group-label">{{ group.name }}</h3>
-              <div class="tags are-medium">
+        <section class="stack" aria-labelledby="current-tags">
+          <h2 id="current-tags" class="section-title">Current Tags</h2>
+          <p v-if="tags.length === 0" class="note">No tags applied yet.</p>
+          <div v-for="group in groupedTags" v-else :key="group.name" class="stack stack-tight">
+            <h3 class="eyebrow">{{ group.name }}</h3>
+            <ul class="tag-cloud">
+              <li v-for="tag in group.tags" :key="tag.tagId">
                 <TagBadge
-                  v-for="tag in group.tags"
-                  :key="tag.tagId"
                   :tag-id="tag.tagId"
                   :tag-name="tag.tagName"
                   :category-id="tag.categoryId"
                   :removable="authenticated"
                   @remove="onRemoveTag"
                 />
-              </div>
-            </div>
+              </li>
+            </ul>
           </div>
-        </div>
-      </template>
-
-      <!-- Full-bleed, chromeless: the image is the content, so the dialog gets
-           out of its way. Escape and the backdrop both close it. -->
-      <AppLightbox
-        v-model:open="showLightbox"
-        :src="mediaUrl"
-        :alt="mediaAltText"
-        :caption="dimensions"
-        :href="fullPath"
-      />
-
-      <KitDialog
-        v-model:open="showDanbooruModal"
-        title="Fetch Danbooru Tags"
-        submit-label="Fetch Tags"
-        cancel-label="Close"
-        :busy="danbooruFetching"
-        @submit="fetchDanbooruTags"
-      >
-        <div class="field">
-          <p id="danbooru-mode-label" class="label">Lookup Method</p>
-          <div class="control" role="radiogroup" aria-labelledby="danbooru-mode-label">
-            <label class="radio mr-4">
-              <input
-                v-model="danbooruMode"
-                type="radio"
-                value="auto"
-                :disabled="danbooruFetching"
-              />
-              Auto (MD5 + IQDB)
-            </label>
-            <label class="radio">
-              <input
-                v-model="danbooruMode"
-                type="radio"
-                value="post_id"
-                :disabled="danbooruFetching"
-              />
-              Danbooru Post ID
-            </label>
-          </div>
-        </div>
-
-        <div v-if="danbooruMode === 'post_id'" class="field">
-          <label class="label" for="danbooru-post-id">Post ID</label>
-          <div class="control">
-            <input
-              id="danbooru-post-id"
-              v-model="danbooruPostId"
-              class="input"
-              type="text"
-              placeholder="e.g. 1234567"
-              :disabled="danbooruFetching"
-            />
-          </div>
-          <p v-if="postIdError" class="help is-danger">{{ postIdError }}</p>
-          <p class="help">
-            Enter the numeric post ID from a Danbooru URL (e.g.
-            <code>danbooru.donmai.us/posts/<strong>1234567</strong></code
-            >).
-          </p>
-        </div>
-
-        <p v-if="danbooruMode === 'auto'" class="has-text-grey is-size-7">
-          Will search Danbooru by this media's MD5 hash first. If no match is found, it will try
-          IQDB visual similarity as a fallback.
-        </p>
-
-        <KitAlert v-if="danbooruError" tone="error" title="Import failed" live>
-          {{ danbooruError }}
-        </KitAlert>
-
-        <template #submit-icon>
-          <font-awesome-icon icon="fa-solid fa-cloud-arrow-down" />
-        </template>
-      </KitDialog>
+        </section>
+      </div>
     </div>
-  </section>
+
+    <KitDialog
+      v-model:open="showDanbooruModal"
+      title="Fetch tags from Danbooru"
+      submit-label="Fetch tags"
+      cancel-label="Close"
+      :busy="danbooruFetching"
+      @submit="fetchDanbooruTags"
+    >
+      <KitFormField v-slot="field" label="How to find the post" group>
+        <KitRadioGroup
+          v-model="danbooruMode"
+          v-bind="field"
+          :options="LOOKUPS"
+          :disabled="danbooruFetching"
+        />
+      </KitFormField>
+
+      <KitFormField
+        v-if="danbooruMode === 'post_id'"
+        v-slot="field"
+        label="Post number"
+        :error="postIdError"
+        hint="The number at the end of the post's address: danbooru.donmai.us/posts/1234567."
+        required
+      >
+        <KitTextField
+          v-model="danbooruPostId"
+          v-bind="field"
+          inputmode="numeric"
+          :disabled="danbooruFetching"
+        />
+      </KitFormField>
+
+      <KitAlert v-if="danbooruError" tone="error" title="Import failed" live>
+        {{ danbooruError }}
+      </KitAlert>
+
+      <template #submit-icon>
+        <font-awesome-icon icon="fa-solid fa-cloud-arrow-down" />
+      </template>
+    </KitDialog>
+  </div>
 </template>
 
 <style scoped>
+/* The item and what is known of it, side by side where there is room. */
+.media-page {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+@media (width >= 769px) {
+  .media-page {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.media-page-item {
+  min-width: 0;
+}
+
+/* As large as it is, up to the width of its column. */
+.media-figure {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0;
+  filter: drop-shadow(0 4px 12px rgb(0 0 0 / 45%));
+}
+
+.media-figure img,
+.media-figure video {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.media-enlarge {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: zoom-in;
+}
+
+.media-enlarge:focus-visible {
+  outline-offset: 3px;
+}
+
 .media-placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 20rem;
+  max-width: 100%;
   min-height: 300px;
-  background: rgb(255 255 255 / 3%);
   border-radius: 6px;
+  background: rgb(255 255 255 / 3%);
   color: var(--text-2);
   font-size: var(--t-xl);
 }
@@ -923,120 +905,26 @@ function onTouchEnd(e: TouchEvent) {
   }
 }
 
-.is-zoomable {
-  cursor: zoom-in;
+/* A favorite's heart is its own color, not a state's. */
+.media-favorite {
+  --kit-button-hover: color-mix(in srgb, var(--fav) 12%, var(--surface-2));
 }
 
-.is-zoomable:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 3px;
+.media-favorite[aria-pressed='true'] {
+  --kit-button-fill: transparent;
+  --kit-button-edge: color-mix(in srgb, var(--fav) 45%, transparent);
+
+  color: var(--fav);
 }
 
-/* ── Toolbar layout ───────────────────────────────────────── */
-
-.media-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
-  flex-wrap: wrap;
-}
-
-.toolbar-nav {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.toolbar-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-/* ── Metadata list ────────────────────────────────────────── */
-
-.media-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2) var(--sp-4);
-  margin: 0 0 var(--sp-2);
-  font-size: var(--t-sm);
-}
-
-.media-meta-item {
-  display: flex;
-  align-items: baseline;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-.media-meta dt {
-  font-family: var(--font-mono);
-  font-size: var(--t-xs);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  flex: none;
-}
-
-.media-meta dd {
-  margin: 0;
-  color: var(--text-2);
+.media-facts {
+  font-size: var(--t-md);
   font-variant-numeric: tabular-nums;
-  min-width: 0;
 }
 
-/* The hash is the one field long enough to need the whole row. */
-.media-meta-item.is-hash {
-  flex-basis: 100%;
-}
-
-.media-meta-item.is-hash dd {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  min-width: 0;
-}
-
-.media-meta-item.is-hash code {
-  overflow-wrap: anywhere;
-}
-
-/* ── Current-tags category groups ─────────────────────────── */
-
-.tag-group + .tag-group {
-  margin-top: var(--sp-3);
-}
-
-.tag-group-label {
-  font-family: var(--font-mono);
-  font-size: var(--t-xs);
-  font-weight: 600;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  margin-bottom: var(--sp-1);
-}
-
-.tag-group .tags {
-  margin-bottom: 0;
-}
-
-/* The × is always visible when you can remove tags.
-   Hiding it with `opacity: 0` would keep it in the layout, so every chip would
-   carry a blank gap and read as oddly wide until you hovered — and a reveal
-   bound to the group would light up every tag in that category when you hover
-   one. A chip whose width doesn't match its contents is worse than a visible ×. */
-.tag-group .tags :deep(.tag-badge-delete) {
-  opacity: 1;
-}
-
-/* On narrow screens, let the toolbar stack but keep groups intact */
-@media (width <= 480px) {
-  .media-toolbar {
-    justify-content: center;
-  }
+/* Pressed over 44 px, which would push the rows apart. */
+.media-copy {
+  margin-block: -0.75rem;
+  vertical-align: middle;
 }
 </style>

@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
-import { KitAlert, KitPageHeader, useToast } from '@jwill89/shared-components-vue'
+import {
+  KitAlert,
+  KitButton,
+  KitCheckbox,
+  KitFileField,
+  KitFormField,
+  KitIconButton,
+  KitPageHeader,
+  KitPagePanel,
+  useToast,
+} from '@jwill89/shared-components-vue'
+import type { KitFileFieldWords, KitFileKind } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { useGalleryStore } from '../stores/gallery'
 import { endpoints } from '../api/endpoints'
@@ -14,9 +25,7 @@ const toast = useToast()
 
 // Upload state
 const fetchTags = ref(false)
-const selectedFiles = ref<File[]>([])
 const uploading = ref(false)
-const dragOver = ref(false)
 
 /** A file's result as the page shows it: the API's, with its states before and after. */
 interface UploadResult {
@@ -42,11 +51,16 @@ const TAG_POLL_TIMEOUT_MS = 5 * 60 * 1000
 /** The most items one GET /media/tag-imports asks about (the API's limit). */
 const TAG_POLL_BATCH = 200
 
-/** One per selected file, by position; empty until an upload starts. */
-const uploadResults = ref<UploadResult[]>([])
+/** A file on the page's list, with how its upload is going once one starts. */
+interface QueuedFile {
+  file: File
+  result?: UploadResult
+}
+
+const queue = ref<QueuedFile[]>([])
 /**
- * Every file's result from the last upload. Only the failed files stay
- * selected afterwards, so the list alone can't say what happened to the rest.
+ * Every file's result from the last upload. Only the failed files stay on the
+ * list afterwards, so the list alone can't say what happened to the rest.
  */
 const lastUploadResults = ref<UploadResult[]>([])
 /** True while the last upload's Danbooru lookups are still being waited on. */
@@ -58,8 +72,6 @@ let uploadRun = 0
 function fileCount(n: number): string {
   return `${n.toLocaleString()} file${n === 1 ? '' : 's'}`
 }
-
-const maxFileSizeLabel = `${UPLOAD_LIMITS.bytesPerFile / (1024 * 1024)} MB`
 
 const IMAGE_EXTENSIONS = [
   '.jpg',
@@ -73,9 +85,15 @@ const IMAGE_EXTENSIONS = [
   '.avif',
 ]
 const VIDEO_EXTENSIONS = ['.mp4', '.webm', '.mov', '.avi', '.mkv', '.flv', '.wmv', '.m4v']
-const ALL_EXTENSIONS = [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS]
-
-const acceptString = ALL_EXTENSIONS.join(',')
+const KINDS: KitFileKind[] = [...IMAGE_EXTENSIONS, ...VIDEO_EXTENSIONS].map((extension) => ({
+  type: extension,
+  name: extension.slice(1).toUpperCase(),
+}))
+/** The file field's own words list every kind, which are too many to read. */
+const FILE_WORDS: Partial<KitFileFieldWords> = {
+  limits: ({ size }) => `Images, GIFs and videos, up to ${size} each.`,
+  wrongKind: (name) => `${name} isn't a kind of image or video the gallery takes.`,
+}
 
 /**
  * Persistent summary of the last upload, shown beneath the per-file list.
@@ -149,8 +167,7 @@ const uploadSummary = computed(() => {
   return { tone: 'success' as const, title: 'Upload complete', message }
 })
 
-const hasFiles = computed(() => selectedFiles.value.length > 0)
-const totalSize = computed(() => selectedFiles.value.reduce((sum, f) => sum + f.size, 0))
+const totalSize = computed(() => queue.value.reduce((sum, { file }) => sum + file.size, 0))
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) {
@@ -167,10 +184,6 @@ function formatSize(bytes: number): string {
 
 function getFileExt(name: string): string {
   return '.' + (name.split('.').pop()?.toLowerCase() ?? '')
-}
-
-function isValidFile(file: File): boolean {
-  return ALL_EXTENSIONS.includes(getFileExt(file.name))
 }
 
 // Track which GIF files are animated (keyed by "name:size" for uniqueness)
@@ -218,143 +231,114 @@ function fileIcon(file: File): string {
   return 'fa-solid fa-image'
 }
 
-function addFiles(fileList: FileList | File[]) {
-  const files = Array.from(fileList)
-  const valid: File[] = []
-  const invalid: string[] = []
-
-  for (const file of files) {
-    if (isValidFile(file)) {
-      // Avoid duplicates by name
-      if (!selectedFiles.value.some((f) => f.name === file.name && f.size === file.size)) {
-        valid.push(file)
-      }
-    } else {
-      invalid.push(file.name)
-    }
-  }
-
-  selectedFiles.value = [...selectedFiles.value, ...valid]
+/** Takes the files chosen or dropped, which the file field has checked. */
+function addFiles(files: File[]) {
+  const listed = new Set(queue.value.map(({ file }) => fileKey(file)))
+  const added = files.filter((file) => !listed.has(fileKey(file)))
+  queue.value = [...queue.value, ...added.map((file) => ({ file }))]
 
   // Check any new GIF files for animation in the background
-  for (const file of valid) {
+  for (const file of added) {
     if (getFileExt(file.name) === '.gif') {
       void checkAnimatedGif(file).then((animated) => {
         if (animated) {
-          animatedGifs.value = new Set([...animatedGifs.value, fileKey(file)])
+          animatedGifs.value.add(fileKey(file))
         }
       })
     }
   }
-
-  if (invalid.length > 0) {
-    toast.warning(`Skipped ${fileCount(invalid.length)}`, 'The file type is not supported.')
-  }
 }
 
-function onDrop(e: DragEvent) {
-  dragOver.value = false
-  if (e.dataTransfer?.files) {
-    addFiles(e.dataTransfer.files)
-  }
-}
-
-function onDragOver(e: DragEvent) {
-  e.preventDefault()
-  dragOver.value = true
-}
-
-function onDragLeave() {
-  dragOver.value = false
-}
-
-function onFileInput(e: Event) {
-  const input = e.target as HTMLInputElement
-  if (input.files) {
-    addFiles(input.files)
-    input.value = ''
-  }
-}
-
-function removeFile(index: number) {
-  const file = selectedFiles.value[index]
-  if (file) {
-    animatedGifs.value.delete(fileKey(file))
-  }
-  selectedFiles.value = selectedFiles.value.filter((_, i) => i !== index)
-  uploadResults.value = uploadResults.value.filter((_, i) => i !== index)
+function removeFile(item: QueuedFile) {
+  animatedGifs.value.delete(fileKey(item.file))
+  queue.value = queue.value.filter((other) => other !== item)
 }
 
 function clearFiles() {
-  selectedFiles.value = []
-  uploadResults.value = []
+  queue.value = []
   lastUploadResults.value = []
-  animatedGifs.value = new Set()
+  animatedGifs.value.clear()
+}
+
+const STATUS_ICONS: Record<UploadResult['status'], string> = {
+  pending: 'fa-solid fa-spinner',
+  success: 'fa-solid fa-circle-check',
+  duplicate: 'fa-solid fa-clone',
+  error: 'fa-solid fa-circle-xmark',
+}
+
+function statusText(result: UploadResult): string {
+  switch (result.status) {
+    case 'pending':
+      return 'Uploading…'
+    case 'duplicate':
+      return 'Already in the gallery'
+    case 'error':
+      return result.message ?? 'Failed'
+    case 'success':
+      return result.tagsError ? 'Uploaded without its tags' : 'Uploaded'
+  }
 }
 
 /**
- * Sends the selected files in as many requests as the server's limits need
+ * Sends the files on the list in as many requests as the server's limits need
  * (constants/uploads.ts), one after another, and fills in each file's result
- * as its request comes back. A file the server didn't answer for, or that was
- * too large to send, fails with the reason instead of going missing.
+ * as its request comes back. A file the server didn't answer for fails with
+ * the reason instead of going missing.
  */
 async function uploadFiles() {
-  if (!hasFiles.value || uploading.value) {
+  if (queue.value.length === 0 || uploading.value) {
     return
   }
 
   uploading.value = true
   const run = ++uploadRun
   fetchingTags.value = false
-  const files = selectedFiles.value
+  // Files added while these are sent join a new list, and wait for the next upload.
+  const sending = queue.value
   const wantTags = fetchTags.value
   let queued: number[] = []
-  const failWith = (index: number, message: string): UploadResult => ({
-    fileName: files[index]?.name ?? '',
+  const failWith = ({ file }: QueuedFile, message: string): UploadResult => ({
+    fileName: file.name,
     status: 'error',
     message,
   })
-  uploadResults.value = files.map((f) => ({ fileName: f.name, status: 'pending' as const }))
+  for (const item of sending) {
+    item.result = { fileName: item.file.name, status: 'pending' }
+  }
 
   try {
-    const plan = planUploadBatches(files)
-    for (const index of plan.tooLarge) {
-      uploadResults.value[index] = failWith(index, `Larger than ${maxFileSizeLabel}`)
-    }
-
     let requestError: string | null = null
-    for (const batch of plan.batches) {
+    for (const batch of planUploadBatches(
+      sending.map((item) => ({ item, size: item.file.size })),
+    )) {
       const formData = new FormData()
-      for (const index of batch) {
-        const file = files[index]
-        if (file) {
-          formData.append('files[]', file)
-        }
+      for (const { item } of batch) {
+        formData.append('files[]', item.file)
       }
       if (wantTags) {
         formData.append('fetchTags', '1')
       }
 
       try {
-        const result = await api.upload<UploadSummary>(endpoints.media.upload, formData)
-        if (!result) {
+        const answer = await api.upload<UploadSummary>(endpoints.media.upload, formData)
+        if (!answer) {
           throw new Error('No response from the upload request')
         }
 
-        batch.forEach((index, n) => {
-          uploadResults.value[index] =
-            result.results[n] ?? failWith(index, 'The server did not receive this file')
+        batch.forEach(({ item }, n) => {
+          item.result = answer.results[n] ?? failWith(item, 'The server did not receive this file')
         })
       } catch (e) {
         const message = getErrorMessage(e, 'The upload request failed. Please try again.')
         requestError ??= message
-        for (const index of batch) {
-          uploadResults.value[index] = failWith(index, message)
+        for (const { item } of batch) {
+          item.result = failWith(item, message)
         }
       }
     }
 
-    const results = uploadResults.value.slice(0, files.length)
+    const results = sending.flatMap(({ result }) => result ?? [])
     const count = (status: UploadResult['status']) =>
       results.filter((r) => r.status === status).length
     const uploaded = count('success')
@@ -371,16 +355,10 @@ async function uploadFiles() {
         : [],
     )
 
-    // Keep only the failed files, with their results, for a retry; successes
-    // and duplicates are done. Files added while uploading stay too.
+    // The failed files stay, with their results, for a retry, and so do files added
+    // while uploading; successes and duplicates are done.
     lastUploadResults.value = results
-    // Each file stays paired with its result, so the two lists stay in step.
-    const keep = results.flatMap((result, index) => {
-      const file = files[index]
-      return result.status === 'error' && file ? [{ file, result }] : []
-    })
-    selectedFiles.value = [...keep.map((k) => k.file), ...selectedFiles.value.slice(files.length)]
-    uploadResults.value = keep.map((k) => k.result)
+    queue.value = queue.value.filter(({ result }) => !result || result.status === 'error')
 
     if (uploaded > 0) {
       toast.success(
@@ -510,252 +488,132 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
 </script>
 
 <template>
-  <section class="section">
-    <div class="container">
-      <SignInGate admin>
-        <KitPageHeader
-          title="Upload"
-          :description="`${store.totalMedia.toLocaleString()} items in gallery`"
-        />
+  <div>
+    <SignInGate admin>
+      <KitPageHeader
+        title="Upload"
+        :description="`${store.totalMedia.toLocaleString()} items in gallery`"
+      />
 
-        <!-- Drop Zone -->
-        <div
-          class="drop-zone"
-          :class="{ 'is-drag-over': dragOver, 'has-files': hasFiles }"
-          role="button"
-          tabindex="0"
-          @drop.prevent="onDrop"
-          @dragover.prevent="onDragOver"
-          @dragleave="onDragLeave"
-          @click="($refs.fileInput as HTMLInputElement).click()"
-          @keydown.enter.prevent="($refs.fileInput as HTMLInputElement).click()"
-          @keydown.space.prevent="($refs.fileInput as HTMLInputElement).click()"
+      <div class="stack">
+        <KitPagePanel>
+          <div class="stack">
+            <KitFormField v-slot="field" label="Pictures and videos" group>
+              <KitFileField
+                v-bind="field"
+                :accept="KINDS"
+                :max-size="UPLOAD_LIMITS.bytesPerFile"
+                multiple
+                drop
+                :words="FILE_WORDS"
+                @add="addFiles"
+              >
+                <template #choose-icon>
+                  <font-awesome-icon icon="fa-solid fa-cloud-arrow-up" size="2x" />
+                </template>
+              </KitFileField>
+            </KitFormField>
+            <KitCheckbox v-model="fetchTags" hint="Each file is looked up by its MD5 hash.">
+              Fetch tags from Danbooru
+            </KitCheckbox>
+          </div>
+        </KitPagePanel>
+
+        <KitPagePanel
+          v-if="queue.length > 0"
+          :title="`${fileCount(queue.length)} to upload`"
+          :description="formatSize(totalSize)"
         >
-          <input
-            ref="fileInput"
-            aria-label="Choose files to upload"
-            type="file"
-            :accept="acceptString"
-            multiple
-            class="is-hidden"
-            @change="onFileInput"
-          />
-          <div class="drop-zone-content">
-            <span class="icon is-large has-text-grey">
-              <font-awesome-icon icon="fa-solid fa-cloud-arrow-up" size="3x" />
-            </span>
-            <p class="is-size-5 has-text-grey mt-3">
-              Drag &amp; drop files here, or click to browse
-            </p>
-            <p class="is-size-7 has-text-grey-light mt-1">
-              Images, GIFs, and videos up to {{ maxFileSizeLabel }} each
-            </p>
-          </div>
-        </div>
-
-        <!-- Attached to the drop zone rather than floating above it, since it
-             changes what happens to the files you're about to drop. -->
-        <label class="checkbox fetch-tags">
-          <input v-model="fetchTags" type="checkbox" />
-          <span>
-            Fetch tags from Danbooru
-            <span class="fetch-tags-hint">— looks each file up by its MD5 hash on upload</span>
-          </span>
-        </label>
-
-        <!-- File List -->
-        <div v-if="hasFiles" class="mt-5">
-          <div class="level mb-3">
-            <div class="level-left">
-              <div class="level-item">
-                <h2 class="title is-6 mb-0">
-                  {{ selectedFiles.length }} file(s) selected
-                  <span class="has-text-grey has-text-weight-normal"
-                    >({{ formatSize(totalSize) }})</span
-                  >
-                </h2>
-              </div>
-            </div>
-            <div class="level-right">
-              <div class="level-item">
-                <button
-                  type="button"
-                  class="button is-small"
-                  :disabled="uploading"
-                  @click="clearFiles"
-                >
-                  <span class="icon"><font-awesome-icon icon="fa-solid fa-xmark" /></span>
-                  <span>Clear All</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div class="file-list">
-            <div
-              v-for="(file, index) in selectedFiles"
-              :key="file.name + file.size"
-              class="file-item"
-            >
-              <div class="file-item-info">
-                <span class="icon has-text-grey-light mr-2">
-                  <font-awesome-icon :icon="fileIcon(file)" />
-                </span>
-                <span class="file-item-name">{{ file.name }}</span>
-                <span class="has-text-grey-light ml-2">({{ formatSize(file.size) }})</span>
-              </div>
-              <div class="file-item-status">
-                <span
-                  v-if="uploadResults[index]?.status === 'success'"
-                  class="has-text-success is-size-7"
-                >
-                  <span class="icon"><font-awesome-icon icon="fa-solid fa-circle-check" /></span>
-                  <template v-if="uploadResults[index]?.tagsError">Tags not fetched</template>
-                  <template v-else-if="uploadResults[index]?.tagsStatus === 'queued'">
-                    Fetching tags
-                  </template>
-                </span>
-                <span
-                  v-else-if="uploadResults[index]?.status === 'duplicate'"
-                  class="has-text-warning is-size-7"
-                >
-                  <span class="icon"><font-awesome-icon icon="fa-solid fa-clone" /></span>
-                  Duplicate
-                </span>
-                <span
-                  v-else-if="uploadResults[index]?.status === 'error'"
-                  class="has-text-danger is-size-7"
-                >
-                  <span class="icon"><font-awesome-icon icon="fa-solid fa-circle-xmark" /></span>
-                  {{ uploadResults[index]?.message }}
-                </span>
-                <span
-                  v-else-if="uploadResults[index]?.status === 'pending'"
-                  class="icon has-text-grey"
-                >
-                  <font-awesome-icon icon="fa-solid fa-spinner" spin />
-                </span>
-                <button
-                  v-else
-                  type="button"
-                  class="delete is-small"
-                  :disabled="uploading"
-                  title="Remove"
-                  @click="removeFile(index)"
+          <template #actions>
+            <KitButton v-if="!uploading" variant="quiet" @click="clearFiles">
+              <template #icon><font-awesome-icon icon="fa-solid fa-xmark" /></template>
+              Clear all
+            </KitButton>
+          </template>
+          <ul class="row-list">
+            <li v-for="item in queue" :key="fileKey(item.file)" class="queue-file">
+              <span class="queue-name">
+                <font-awesome-icon :icon="fileIcon(item.file)" />
+                <span>{{ item.file.name }}</span>
+              </span>
+              <span class="note">{{ formatSize(item.file.size) }}</span>
+              <span v-if="item.result" class="queue-status" :class="`is-${item.result.status}`">
+                <font-awesome-icon
+                  :icon="STATUS_ICONS[item.result.status]"
+                  :spin="item.result.status === 'pending'"
                 />
-              </div>
-            </div>
-          </div>
+                {{ statusText(item.result) }}
+              </span>
+              <KitIconButton
+                v-if="!uploading"
+                :label="`Remove ${item.file.name}`"
+                variant="plain"
+                @click="removeFile(item)"
+              >
+                <font-awesome-icon icon="fa-solid fa-xmark" />
+              </KitIconButton>
+            </li>
+          </ul>
+          <template #footer>
+            <KitButton variant="primary" :loading="uploading" @click="uploadFiles">
+              <template #icon><font-awesome-icon icon="fa-solid fa-upload" /></template>
+              Upload {{ fileCount(queue.length) }}
+            </KitButton>
+          </template>
+        </KitPagePanel>
 
-          <!-- Upload Button -->
-          <div class="mt-4">
-            <button
-              type="button"
-              class="button is-primary is-medium"
-              :class="{ 'is-loading': uploading }"
-              :disabled="uploading || !hasFiles"
-              @click="uploadFiles"
-            >
-              <span class="icon"><font-awesome-icon icon="fa-solid fa-upload" /></span>
-              <span>Upload {{ selectedFiles.length }} File(s)</span>
-            </button>
-          </div>
-        </div>
-
-        <KitAlert
-          v-if="uploadSummary"
-          :tone="uploadSummary.tone"
-          :title="uploadSummary.title"
-          live
-          class="mt-5"
-        >
+        <KitAlert v-if="uploadSummary" :tone="uploadSummary.tone" :title="uploadSummary.title" live>
           {{ uploadSummary.message }}
         </KitAlert>
-      </SignInGate>
-    </div>
-  </section>
+      </div>
+    </SignInGate>
+  </div>
 </template>
 
 <style scoped>
-.drop-zone {
-  border: 2px dashed var(--border-strong);
-  border-radius: var(--r-lg);
-  padding: var(--sp-6) var(--sp-5);
-  text-align: center;
-  cursor: pointer;
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .drop-zone {
-    transition: none;
-  }
-}
-
-.drop-zone:hover {
-  border-color: var(--text-3);
-  background: var(--surface-1);
-}
-
-.drop-zone.is-drag-over {
-  border-color: var(--success);
-  background: var(--success-soft);
-  border-style: solid;
-}
-
-.fetch-tags {
+/* A file's name takes the room its size, its state and its Remove leave. */
+.queue-name {
   display: flex;
-  align-items: baseline;
+  flex: 1 1 12rem;
+  align-items: center;
   gap: var(--sp-2);
-  margin-top: var(--sp-3);
-  font-size: var(--t-md);
+  min-width: 0;
 }
 
-.fetch-tags-hint {
+.queue-name > svg {
+  flex: none;
   color: var(--text-3);
 }
 
-.drop-zone-content {
-  pointer-events: none;
+.queue-name > span {
+  overflow-wrap: anywhere;
 }
 
-.file-list {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
+.queue-status {
+  color: var(--text-2);
 }
 
-.file-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.6rem 1rem;
-  border-bottom: 1px solid var(--border);
+.queue-status.is-success {
+  color: var(--success);
 }
 
-.file-item:last-child {
-  border-bottom: none;
+.queue-status.is-duplicate {
+  color: var(--warning);
 }
 
-.file-item-info {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  flex: 1;
+.queue-status.is-error {
+  color: var(--danger);
 }
 
-.file-item-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
+/* On a phone the state goes under the rest. */
+@media (width < 641px) {
+  .queue-name {
+    flex-basis: 8rem;
+  }
 
-.file-item-status {
-  display: flex;
-  align-items: center;
-  margin-left: 1rem;
-  flex-shrink: 0;
+  .queue-status {
+    flex-basis: 100%;
+    order: 1;
+  }
 }
 </style>

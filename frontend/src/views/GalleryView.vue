@@ -12,19 +12,21 @@ import {
 } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  KitButton,
   KitEmptyState,
   KitErrorState,
   KitLoadingState,
   KitPageHeader,
+  KitPagination,
   KitSpinner,
 } from '@jwill89/shared-components-vue'
 import { useGalleryData } from '../composables/useGalleryData'
 import { useGalleryStore } from '../stores/gallery'
 import { useApi } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
+import { takesArrows } from '../keys'
 import type { MediaItem, MediaPage } from '../types'
 import GalleryCard from '../components/GalleryCard.vue'
-import PaginationBar from '../components/PaginationBar.vue'
 import { prefetchThumbnails } from '../composables/usePrefetch'
 
 const props = defineProps<{
@@ -55,9 +57,15 @@ const INFINITE_BATCH_SIZE = 40
 // Shared by the IntersectionObserver's rootMargin and the top-up loop in
 // loadNextBatch, so the two can't disagree about when to fetch.
 const SENTINEL_MARGIN = 400
-// Viewport y (just below the fixed navbar) used to decide which card is "at the
-// top" and where to park the current page after an entry-time previous-page load.
-const CONTENT_TOP = 60
+/**
+ * The viewport's y just below the fixed navbar, which App.vue measures into --navbar-h: what
+ * decides which card is "at the top", and where to park the current page after an entry-time
+ * previous-page load.
+ */
+function contentTop(): number {
+  const navbar = getComputedStyle(document.documentElement).getPropertyValue('--navbar-h')
+  return (Number.parseFloat(navbar) || 0) + 8
+}
 // Infinite scroll is a global preference (toggle in the navbar), not a URL param.
 const isInfiniteScroll = computed(() => store.infiniteScroll)
 const accumulatedItems = ref<MediaItem[]>([])
@@ -328,7 +336,7 @@ async function loadPrevBatch() {
     if (anchorEl) {
       const nowTop = anchorEl.getBoundingClientRect().top
       // Entry: park the page we came in on at the top. Scroll-up: keep the view put.
-      window.scrollBy(0, bootstrap ? nowTop - CONTENT_TOP : nowTop - beforeTop)
+      window.scrollBy(0, bootstrap ? nowTop - contentTop() : nowTop - beforeTop)
     }
     updateStoreItemIds()
   } catch (e) {
@@ -393,6 +401,7 @@ function computeTopOffset(): number {
     return 0
   }
   const cards = grid.children
+  const top = contentTop()
   // Cards are in document order, so `rect.bottom` increases with index — binary
   // search for the first card still visible below the navbar.
   let lo = 0
@@ -400,7 +409,7 @@ function computeTopOffset(): number {
   let first = cards.length - 1
   while (lo <= hi) {
     const mid = (lo + hi) >> 1
-    if ((cards[mid] as HTMLElement).getBoundingClientRect().bottom > CONTENT_TOP) {
+    if ((cards[mid] as HTMLElement).getBoundingClientRect().bottom > top) {
       first = mid
       hi = mid - 1
     } else {
@@ -444,14 +453,7 @@ function scrollToTop() {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (isInfiniteScroll.value || loading.value) {
-    return
-  }
-  if (
-    e.target instanceof HTMLInputElement ||
-    e.target instanceof HTMLTextAreaElement ||
-    e.target instanceof HTMLSelectElement
-  ) {
+  if (isInfiniteScroll.value || loading.value || takesArrows(e)) {
     return
   }
 
@@ -607,89 +609,86 @@ function onCardClick(id: number) {
 </script>
 
 <template>
-  <section class="section">
-    <div class="gallery-container">
-      <KitPageHeader :title="headerTitle" :description="headerMeta" :crumbs="crumbs" />
+  <div>
+    <KitPageHeader :title="headerTitle" :description="headerMeta" :crumbs="crumbs" />
 
-      <KitLoadingState v-if="loading" class="page-loading" />
+    <KitLoadingState v-if="loading" class="page-loading" />
 
-      <KitErrorState
-        v-else-if="loadError !== null"
-        title="Couldn't load the gallery"
-        :message="loadError"
-        @retry="loadPage"
-      />
+    <KitErrorState
+      v-else-if="loadError !== null"
+      title="Couldn't load the gallery"
+      :message="loadError"
+      @retry="loadPage"
+    />
 
-      <KitEmptyState
-        v-else-if="displayItems.length === 0"
-        title="No items found."
-        :message="tags ? 'Try removing a tag from the search.' : undefined"
-      >
-        <template #icon><font-awesome-icon icon="fa-solid fa-images" /></template>
-      </KitEmptyState>
+    <KitEmptyState
+      v-else-if="displayItems.length === 0"
+      title="No items found."
+      :message="tags ? 'Try removing a tag from the search.' : undefined"
+    >
+      <template #icon><font-awesome-icon icon="fa-solid fa-images" /></template>
+    </KitEmptyState>
 
-      <div v-else>
-        <!-- One pagination bar, at the bottom. A copy at the top, with its two
-             rules, would cost ~170px and push the thumbnails below the fold —
-             nobody paginates before they've looked at the page. -->
-        <div class="gallery-body">
-          <div v-if="isInfiniteScroll && batchStartPage > 1" ref="topSentinel" class="loading-more">
-            <KitSpinner />
-          </div>
-          <div ref="gridEl" class="media-grid">
-            <GalleryCard
-              v-for="item in displayItems"
-              :key="item.mediaId"
-              :item="item"
-              @click="onCardClick"
-            />
-          </div>
-        </div>
-
-        <div v-if="isInfiniteScroll && !allLoaded" ref="scrollSentinel" class="loading-more">
+    <div v-else class="stack">
+      <div class="gallery-body">
+        <div v-if="isInfiniteScroll && batchStartPage > 1" ref="topSentinel" class="loading-more">
           <KitSpinner />
         </div>
-
-        <p v-if="isInfiniteScroll && allLoaded" class="has-text-centered has-text-grey py-4">
-          All items loaded
-        </p>
-
-        <!-- Infinite scroll drops the pager and scrolls the page header away, so
-             without this you lose both the page's name and any sense of position.
-             Pinned to the viewport, it carries the name, where you are in the
-             collection, and a way back. -->
-        <div v-if="isInfiniteScroll" class="scroll-status" role="status" aria-live="off">
-          <span class="scroll-status-trail">
-            <font-awesome-icon icon="fa-solid fa-house" />
-            <span>{{ headerTitle }}</span>
-          </span>
-          <span class="scroll-status-pos">{{ statusPosition }}</span>
-          <span class="scroll-status-loaded"
-            >{{ displayItems.length.toLocaleString() }} loaded</span
-          >
-          <button type="button" class="scroll-status-top" title="Back to top" @click="scrollToTop">
-            <font-awesome-icon icon="fa-solid fa-arrow-up" />
-            <span>Top</span>
-          </button>
+        <div ref="gridEl" class="media-grid">
+          <GalleryCard
+            v-for="item in displayItems"
+            :key="item.mediaId"
+            :item="item"
+            @click="onCardClick"
+          />
         </div>
+      </div>
 
-        <PaginationBar
-          v-if="!isInfiniteScroll"
-          class="mt-4"
-          :current-page="page"
-          :total-pages="totalPages"
-          @navigate="onNavigate"
-        />
+      <!-- One pager, at the bottom. A copy at the top would push the thumbnails below
+           the fold: nobody turns the page before they've looked at it. -->
+      <KitPagination
+        v-if="!isInfiniteScroll"
+        :page="page"
+        :page-count="totalPages"
+        label="Pages of media"
+        @update:page="onNavigate"
+      />
+      <div v-else-if="!allLoaded" ref="scrollSentinel" class="loading-more">
+        <KitSpinner />
+      </div>
+      <p v-else class="gallery-end">All items loaded</p>
+
+      <!-- Infinite scroll drops the pager and scrolls the page header away, so
+           without this you lose both the page's name and any sense of position.
+           Pinned to the viewport, it carries the name, where you are in the
+           collection, and a way back. -->
+      <div v-if="isInfiniteScroll" class="scroll-status" role="status" aria-live="off">
+        <span class="scroll-status-trail">
+          <font-awesome-icon icon="fa-solid fa-house" />
+          <span>{{ headerTitle }}</span>
+        </span>
+        <span class="scroll-status-pos">{{ statusPosition }}</span>
+        <span class="scroll-status-loaded">{{ displayItems.length.toLocaleString() }} loaded</span>
+        <KitButton size="small" class="scroll-status-top" @click="scrollToTop">
+          <template #icon><font-awesome-icon icon="fa-solid fa-arrow-up" /></template>
+          Back to top
+        </KitButton>
       </div>
     </div>
-  </section>
+  </div>
 </template>
 
-<!-- The grid itself lives in style.css as `.media-grid`, shared with Favorites. -->
+<!-- The grid itself is layout.css's `.media-grid`, shared with Favorites. -->
 
 <style scoped>
 .gallery-body {
   min-height: 75vh;
+}
+
+.gallery-end {
+  padding-block: var(--sp-4);
+  color: var(--text-2);
+  text-align: center;
 }
 
 .scroll-status {
@@ -702,7 +701,7 @@ function onCardClick(id: number) {
   align-items: center;
   gap: var(--sp-3);
   max-width: calc(100vw - 2 * var(--sp-4));
-  padding: var(--sp-2) var(--sp-3);
+  padding-inline: var(--sp-4) var(--sp-2);
   background: var(--surface-1);
   border: 1px solid var(--border-strong);
 
@@ -738,31 +737,14 @@ function onCardClick(id: number) {
   color: var(--text-3);
 }
 
-.scroll-status-top {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-1);
-  padding: 2px var(--sp-2);
-  border: 1px solid var(--border-strong);
-  border-radius: 999px; /* matches the pill it sits in — unslop-ignore */
-  background: transparent;
-  color: var(--text-2);
-  font: inherit;
-  cursor: pointer;
-}
-
-.scroll-status-top:hover {
-  background: var(--surface-2);
-  color: var(--text-1);
+/* Rounded to match the pill it sits in. */
+.scroll-status-top::before {
+  border-radius: 999px; /* unslop-ignore */
 }
 
 /* On a phone the bar would eat the grid, so it keeps only what you can't get
    anywhere else: position and a way back. */
-@media screen and (width <= 640px) {
-  .scroll-status {
-    gap: var(--sp-2);
-  }
-
+@media (width < 641px) {
   .scroll-status-trail,
   .scroll-status-loaded {
     display: none;

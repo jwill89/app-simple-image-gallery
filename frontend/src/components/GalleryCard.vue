@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { KitIconButton } from '@jwill89/shared-components-vue'
 import { useGalleryStore, type MediaItem } from '../stores/gallery'
 import { useFavoritesStore } from '../stores/favorites'
 import { thumbnailBaseName, thumbnailUrl } from '../constants/thumbnails'
@@ -74,17 +75,15 @@ function onCardKey(e: KeyboardEvent) {
           />
         </span>
         <!-- Favorite heart -->
-        <button
-          type="button"
+        <KitIconButton
           class="gallery-card-heart"
-          :class="{ 'is-favorited': isFav }"
-          :title="isFav ? 'Remove from favorites' : 'Add to favorites'"
-          :aria-label="isFav ? 'Remove from favorites' : 'Add to favorites'"
-          :aria-pressed="isFav"
+          :label="isFav ? 'Remove from favorites' : 'Add to favorites'"
+          size="small"
+          :pressed="isFav"
           @click="toggleFavorite"
         >
           <font-awesome-icon :icon="isFav ? 'fa-solid fa-heart' : 'fa-regular fa-heart'" />
-        </button>
+        </KitIconButton>
       </div>
     </div>
   </div>
@@ -174,60 +173,41 @@ function onCardKey(e: KeyboardEvent) {
 
 /* ── Heart button ──────────────────────────────────────── */
 
+/* The kit's small button, drawn 2rem square in the tile's corner and pressed over 44 px.
+   Over the artwork it takes colors of its own: a chip dark in either scheme, its heart
+   white (4.5:1 even over a white thumbnail), or the favorite's pink for a dark ground. */
 .gallery-card-heart {
+  --kit-button-fill: rgb(0 0 0 / 65%);
+  --kit-button-hover: rgb(0 0 0 / 80%);
+  --kit-button-edge: transparent;
+
   position: absolute;
-  top: 4px;
-  right: 4px;
-  background: rgb(0 0 0 / 65%);
-  border: none;
-  color: rgb(255 255 255 / 85%); /* ≥4.5:1 on the chip, even over a white thumbnail */
-  font-size: 0.85rem;
-  padding: 4px 6px;
-  border-radius: 4px;
-  cursor: pointer;
+  top: -2px;
+  right: -2px;
+  color: rgb(255 255 255 / 85%);
   opacity: 0;
   transition:
     opacity 0.15s,
-    color 0.15s,
     transform 0.15s;
-  line-height: 1;
 }
 
-/* Expand the tap/click target to ≥44px without enlarging the visible chip. */
-.gallery-card-heart::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
-
-.gallery-card-heart:focus-visible {
-  opacity: 1;
-  outline: 2px solid var(--focus);
-  outline-offset: 1px;
-}
-
+.gallery-card-heart:focus-visible,
 .gallery-card:hover .gallery-card-heart,
-.gallery-card-heart.is-favorited {
+.gallery-card-heart[aria-pressed='true'] {
   opacity: 1;
 }
 
-/* The chip is dark over the artwork in either scheme, so the heart takes the
-   favorite's pink for a dark ground. */
-.gallery-card-heart.is-favorited {
+.gallery-card-heart[aria-pressed='true'],
+.gallery-card-heart:hover {
   color: var(--fav-on-scrim);
 }
 
 .gallery-card-heart:hover {
-  color: var(--fav-on-scrim);
-  transform: scale(1.15);
+  transform: scale(1.1);
 }
 
 .gallery-card-heart:active {
-  transform: scale(0.9);
+  transform: scale(0.95);
 }
 
 /* The heart still shows and changes color, without fading or growing. */

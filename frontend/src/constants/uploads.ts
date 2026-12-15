@@ -23,40 +23,29 @@ export const UPLOAD_LIMITS: UploadLimits = {
   bytesPerRequest: 100 * 1024 * 1024,
 }
 
-interface UploadPlan {
-  /** Positions in the file list, request by request, in their original order. */
-  batches: number[][]
-  /** Positions of the files too large to send at all. */
-  tooLarge: number[]
-}
-
-/** Splits files, in order, into requests within the limits. */
-export function planUploadBatches(
-  files: readonly { size: number }[],
-  limits: UploadLimits = UPLOAD_LIMITS,
-): UploadPlan {
-  const plan: UploadPlan = { batches: [], tooLarge: [] }
-  let batch: number[] = []
+/**
+ * Splits files, in order, into requests within the limits. Each is within
+ * bytesPerFile: the page turns a larger one down as it is chosen.
+ */
+export function planUploadBatches<T extends { size: number }>(
+  files: readonly T[],
+  limits: Pick<UploadLimits, 'filesPerRequest' | 'bytesPerRequest'> = UPLOAD_LIMITS,
+): T[][] {
+  const batches: T[][] = []
+  let batch: T[] = []
   let bytes = 0
 
-  files.forEach((file, index) => {
-    if (file.size > limits.bytesPerFile) {
-      plan.tooLarge.push(index)
-      return
-    }
+  for (const file of files) {
     const full =
       batch.length === limits.filesPerRequest || bytes + file.size > limits.bytesPerRequest
-    if (full && batch.length > 0) {
-      plan.batches.push(batch)
+    if (full || batches.length === 0) {
       batch = []
       bytes = 0
+      batches.push(batch)
     }
-    batch.push(index)
+    batch.push(file)
     bytes += file.size
-  })
-  if (batch.length > 0) {
-    plan.batches.push(batch)
   }
 
-  return plan
+  return batches
 }

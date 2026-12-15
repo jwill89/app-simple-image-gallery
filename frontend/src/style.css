@@ -60,9 +60,14 @@ a {
   color: var(--link);
 }
 
+/* A menu's links read as its other items do: the kit leaves them the page's link color. */
+a.kit-option-list__item:any-link {
+  color: inherit;
+}
+
 /* A link inside a sentence must stand out by more than its color, which sits
    too close to the text around it (WCAG 1.4.1). */
-p a:not(.button, .tag) {
+p a:not(.button, .tag, .kit-button) {
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -147,11 +152,6 @@ h2 {
 svg {
   width: revert-layer;
   height: revert-layer;
-}
-
-/* A kit dialog spaces its fields with its own gap, which Bulma's margin would add to. */
-.kit-dialog__body > .field:not(:last-child) {
-  margin-bottom: 0;
 }
 
 .title {
@@ -448,19 +448,6 @@ a.navbar-item.is-selected {
   color: var(--warning);
 }
 
-/* Favorite is its own affordance — not a state, not a category. */
-.button.is-fav,
-.button.is-fav[disabled] {
-  background-color: transparent;
-  border-color: color-mix(in srgb, var(--fav) 45%, transparent);
-  color: var(--fav);
-}
-
-.button.is-fav:hover:not([disabled]) {
-  background-color: color-mix(in srgb, var(--fav) 12%, transparent);
-  color: var(--fav);
-}
-
 /* ═══════════════════════════════════════════════════════════
    Form controls
    ═══════════════════════════════════════════════════════════ */
@@ -567,22 +554,6 @@ a.navbar-item.is-selected {
 
 .table.is-hoverable tbody tr:hover {
   background-color: var(--surface-1);
-}
-
-/* An actions column held to the width of its buttons. */
-.table th.col-actions {
-  width: 80px;
-}
-
-.table th.col-actions.is-wide {
-  width: 120px;
-}
-
-.table .is-numeric {
-  font-family: var(--font-mono);
-  font-size: var(--t-sm);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -718,6 +689,28 @@ a.navbar-item.is-selected {
   padding: 0.1em 0.55em;
 }
 
+/* A tag as a chip: its name in its category's color, the size of the text around it. */
+.tag-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  min-height: 1.6rem;
+  max-width: 100%;
+  padding: 0.1em 0.55em;
+  border-radius: var(--r-sm);
+  background-color: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--t-sm);
+  line-height: var(--lh-tight);
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the kit's table lays a cell out as a grid, which would stretch these across it. */
+.tag-chip,
+code {
+  justify-self: start;
+}
+
 .tag.is-medium:not(body) {
   font-size: var(--t-md);
   min-height: 1.8rem;
@@ -777,310 +770,9 @@ a.navbar-item.is-selected {
   color: var(--text-1);
 }
 
-/* Filled chips need dark delete glyphs; the outline chip needs a light one. */
-.tag--rose .delete::before,
-.tag--rose .delete::after,
-.tag--amber .delete::before,
-.tag--amber .delete::after,
-.tag--emerald .delete::before,
-.tag--emerald .delete::after,
-.tag--sky .delete::before,
-.tag--sky .delete::after,
-.tag--violet .delete::before,
-.tag--violet .delete::after,
-.tag--teal .delete::before,
-.tag--teal .delete::after,
-.tag--orange .delete::before,
-.tag--orange .delete::after,
-.tag--lime .delete::before,
-.tag--lime .delete::after {
-  background-color: var(--tag-ink);
-}
-
-/* Matching text colors, for places that color a tag name inline. A chip's
-   hue is too light to be text on the light surfaces, so the name takes a share
-   of it mixed into the body text, which holds 7:1 on every surface in either
-   scheme. */
-.tag-text--rose {
-  color: color-mix(in srgb, var(--tag-rose) 30%, var(--text-1));
-}
-
-.tag-text--amber {
-  color: color-mix(in srgb, var(--tag-amber) 30%, var(--text-1));
-}
-
-.tag-text--emerald {
-  color: color-mix(in srgb, var(--tag-emerald) 30%, var(--text-1));
-}
-
-.tag-text--sky {
-  color: color-mix(in srgb, var(--tag-sky) 30%, var(--text-1));
-}
-
-.tag-text--violet {
-  color: color-mix(in srgb, var(--tag-violet) 30%, var(--text-1));
-}
-
-.tag-text--teal {
-  color: color-mix(in srgb, var(--tag-teal) 30%, var(--text-1));
-}
-
-.tag-text--orange {
-  color: color-mix(in srgb, var(--tag-orange) 30%, var(--text-1));
-}
-
-.tag-text--lime {
-  color: color-mix(in srgb, var(--tag-lime) 30%, var(--text-1));
-}
-
-.tag-text--neutral {
-  color: var(--text-2);
-}
-
 /* ═══════════════════════════════════════════════════════════
-   Portalled overlay surfaces
-
-   These MUST live here rather than in a component's scoped style block.
-   Reka renders the combobox dropdown and the dropdown menu through a Teleport,
-   and Vue has no root element on this side of that boundary to stamp the
-   `data-v-*` scope id onto — so scoped rules silently never match and the
-   surface renders transparent, unbordered and z-index: auto. (Dialog is the
-   exception: DialogContent/DialogOverlay do carry the scope id, so AppLightbox's
-   scoped styles are fine.)
+   Thumbnails and page changes
    ═══════════════════════════════════════════════════════════ */
-
-/* ── Tag combobox dropdown (TagMultiSelect) ─────────────── */
-
-.tag-dropdown {
-  z-index: 62;
-
-  /* Match the field it belongs to, so it reads as one control. Reka publishes
-     the anchor's width on the content element when `position="popper"`. */
-  width: var(--reka-combobox-trigger-width);
-  max-height: 250px;
-  overflow-y: auto;
-  background: var(--surface-1);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-3);
-}
-
-.tag-dropdown-item {
-  padding: var(--sp-2) var(--sp-3);
-  cursor: pointer;
-  outline: none;
-}
-
-.tag-dropdown-item[data-highlighted] {
-  background: var(--surface-2);
-}
-
-.tag-dropdown-footer {
-  padding: var(--sp-2) var(--sp-3);
-  border-top: 1px solid var(--border);
-  text-align: center;
-  font-size: var(--t-sm);
-  color: var(--text-3);
-}
-
-/* ── Lightbox (AppLightbox) ─────────────────────────────── */
-
-.lb-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 90%);
-  z-index: 70;
-}
-
-.lb {
-  position: fixed;
-  inset: 0;
-  z-index: 71;
-  display: flex;
-  flex-direction: column;
-  outline: none;
-}
-
-.lb-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.lb-stage {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--sp-4);
-  cursor: zoom-out;
-}
-
-.lb-img {
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
-  cursor: default;
-}
-
-.lb-bar {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-3) var(--sp-4);
-  font-size: var(--t-sm);
-  color: rgb(255 255 255 / 70%);
-}
-
-.lb-caption {
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-}
-
-.lb-link {
-  color: rgb(255 255 255 / 90%);
-}
-
-.lb-close {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-1) var(--sp-3);
-  background: transparent;
-  border: 1px solid rgb(255 255 255 / 30%);
-  border-radius: var(--r-md);
-  color: rgb(255 255 255 / 90%);
-  font: inherit;
-  font-size: var(--t-sm);
-  cursor: pointer;
-}
-
-.lb-close:hover {
-  background: rgb(255 255 255 / 12%);
-}
-
-/* ── Overflow menu (AppMenu / AppMenuItem) ──────────────── */
-
-.menu-surface {
-  min-width: 11rem;
-  padding: var(--sp-1);
-  background: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-3);
-  z-index: 62;
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--r-sm);
-  font-size: var(--t-md);
-  color: var(--text-1);
-  cursor: pointer;
-  user-select: none;
-  outline: none;
-}
-
-/* Reka drives hover and keyboard focus through the same attribute, so the
-   pointer and the arrow keys land on identical styling. */
-.menu-item[data-highlighted] {
-  background: var(--surface-2);
-}
-
-.menu-item.is-danger {
-  color: var(--danger);
-}
-
-.menu-item.is-danger[data-highlighted] {
-  background: var(--danger-soft);
-}
-
-.menu-item-icon {
-  width: 1em;
-  text-align: center;
-  opacity: 0.8;
-  flex: none;
-}
-
-/* A caption over a group of items, such as the theme's choices. */
-.menu-label {
-  padding: var(--sp-1) var(--sp-3);
-  font-size: var(--t-xs);
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-3);
-}
-
-/* A choice's tick holds its place when unticked, so the names line up. */
-.menu-item-check {
-  display: inline-flex;
-  justify-content: center;
-  width: 1em;
-  flex: none;
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Layout
-   ═══════════════════════════════════════════════════════════ */
-
-/* The media wall fills large displays instead of stranding side margins,
-   capped so tiles don't sprawl on ultrawide monitors. */
-.gallery-container {
-  width: 100%;
-  max-width: 2200px;
-  margin-inline: auto;
-}
-
-/* Bulma's `.container` width rules (max-width: 960px at ≥1024px) out-specify a
-   plain `width: 100%`, so `.is-wide` has to be explicit at every breakpoint or
-   detail pages get stranded at 928px on a 1440px display. */
-.container.is-wide,
-.container.is-wide:not(.is-max-tablet, .is-max-desktop) {
-  width: 100%;
-  max-width: 1500px;
-  margin-inline: auto;
-}
-
-/* The shared media grid. Tracks are `1fr`, not a fixed max: `auto-fill` sizes
-   the track count using the *maximum*, so `minmax(150px, 200px)` would make
-   200px columns and leave the remainder as dead gutter — one single column on a
-   375px phone. Thumbnails stay letterboxed, as booru galleries conventionally
-   show them. */
-.media-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: var(--sp-2);
-}
-
-@media screen and (width >= 769px) {
-  .media-grid {
-    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
-    gap: var(--sp-3);
-  }
-}
-
-.sticky-footer {
-  display: flex;
-  min-height: 100vh;
-  flex-direction: column;
-}
-
-.tags-page-img {
-  max-width: fit-content;
-  filter: drop-shadow(0 4px 12px rgb(0 0 0 / 45%));
-}
 
 .thumb-blur {
   filter: blur(10px) grayscale(0.5);

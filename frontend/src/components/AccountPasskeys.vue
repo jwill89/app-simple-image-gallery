@@ -1,20 +1,18 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import {
   KitAlert,
   KitDialog,
-  KitEmptyState,
-  KitErrorState,
-  confirm,
+  KitFormField,
+  KitPagePanel,
+  KitPasskeyList,
+  KitTextField,
+  passkeyFailure,
+  usePasskeys,
   useToast,
 } from '@jwill89/shared-components-vue'
-import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
-import {
-  passkeysSupported,
-  passkeyCanceled,
-  passkeyErrorMessage,
-  usePasskeys,
-} from '../composables/usePasskeys'
+import type { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/browser'
+import { useApi, getErrorCode, getErrorMessage, getFieldError } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
 import { useAuthStore } from '../stores/auth'
 import type { Passkey } from '../types'
@@ -27,15 +25,17 @@ const api = useApi()
 const passkeys = usePasskeys()
 const auth = useAuthStore()
 const toast = useToast()
-const supported = passkeysSupported()
 
 const list = ref<Passkey[]>([])
+const listed = computed(() =>
+  list.value.map((passkey) => ({ ...passkey, createdAt: passkey.createdAt ?? undefined })),
+)
 const loading = ref(true)
-const loadError = ref<string | null>(null)
+const loadError = ref<string>()
 
 async function load() {
   loading.value = true
-  loadError.value = null
+  loadError.value = undefined
   try {
     list.value = (await api.get<Passkey[]>(endpoints.account.passkeys)) ?? []
   } catch (e) {
@@ -46,68 +46,77 @@ async function load() {
 }
 onMounted(load)
 
-function when(iso: string | null): string {
-  return iso === null ? 'never' : new Date(iso).toLocaleDateString()
-}
-
 // ── Add ──────────────────────────────────────────────────────────────
 const addOpen = ref(false)
-const addPassword = ref('')
-const addName = ref('')
-const addError = ref('')
+const form = reactive({ password: '', name: '' })
+const errors = reactive({ password: '', name: '', add: '' })
 const adding = ref(false)
 
 function openAdd() {
-  addPassword.value = addName.value = addError.value = ''
+  Object.assign(form, { password: '', name: '' })
+  Object.assign(errors, { password: '', name: '', add: '' })
   addOpen.value = true
 }
 
+/** The new passkey, or nothing when the browser's prompt was closed. */
+function makePasskey(): Promise<Passkey | undefined> {
+  const name = form.name.trim()
+  return passkeys.add({
+    options: async () => {
+      const options = await api.post<PublicKeyCredentialCreationOptionsJSON>(
+        endpoints.account.passkeyOptions,
+        { password: form.password },
+      )
+      if (!options) {
+        throw new Error('The server sent no passkey options.')
+      }
+      return options
+    },
+    // With no name given, the server names it after where it is kept.
+    verify: (credential) =>
+      api.post<Passkey>(endpoints.account.passkeys, {
+        credential,
+        ...(name === '' ? {} : { name }),
+      }),
+  })
+}
+
 async function add() {
-  if (adding.value) {
-    return
-  }
-  if (addPassword.value === '') {
-    addError.value = 'Enter your password.'
+  Object.assign(errors, {
+    password: form.password === '' ? 'Enter your password.' : '',
+    name: '',
+    add: '',
+  })
+  if (errors.password) {
     return
   }
   adding.value = true
-  addError.value = ''
   try {
-    const passkey = await passkeys.add(addPassword.value, addName.value.trim())
+    const passkey = await makePasskey()
     if (passkey) {
       list.value.push(passkey)
+      addOpen.value = false
+      toast.success(`Added the passkey "${passkey.name}"`, 'You can sign in with it now.')
     }
-    addOpen.value = false
-    toast.success(
-      `Added the passkey "${passkey?.name ?? 'Passkey'}"`,
-      'You can sign in with it now.',
-    )
   } catch (e) {
-    if (!passkeyCanceled(e)) {
-      addError.value =
-        getFieldError(e, 'name') || passkeyErrorMessage(e, 'Could not add the passkey.')
+    const failure = passkeyFailure(e)
+    if (failure === 'already-added') {
+      errors.add = 'That passkey is already added to your account.'
+    } else if (failure === 'device') {
+      errors.add = "This device or browser couldn't make a passkey."
+    } else if (getErrorCode(e) === 'IncorrectPassword') {
+      errors.password = getErrorMessage(e)
+    } else {
+      errors.name = getFieldError(e, 'name')
+      errors.add = errors.name ? '' : getErrorMessage(e)
     }
   } finally {
     adding.value = false
   }
 }
 
-// ── Rename ───────────────────────────────────────────────────────────
-const renaming = ref<number | null>(null)
-const newName = ref('')
-
-function startRename(passkey: Passkey) {
-  renaming.value = passkey.id
-  newName.value = passkey.name
-}
-
-async function finishRename() {
-  const id = renaming.value
-  const name = newName.value.trim()
-  renaming.value = null
-  if (id === null || name === '') {
-    return
-  }
+// ── Rename and remove, once the list has asked about either ──────────
+async function rename(id: number, name: string) {
   try {
     const renamed = await api.patch<Passkey>(endpoints.account.passkey(id), { name })
     list.value = list.value.map((p) => (p.id === id && renamed ? renamed : p))
@@ -116,102 +125,34 @@ async function finishRename() {
   }
 }
 
-// ── Remove ───────────────────────────────────────────────────────────
-/** The passkey whose removal is under way. */
-const removing = ref<number | null>(null)
-
-async function remove(passkey: Passkey) {
-  const sure = await confirm({
-    title: 'Remove this passkey?',
-    message: `"${passkey.name}" won't sign you in any more. Your phone or password manager keeps listing it until you delete it there too.`,
-    confirmLabel: 'Remove passkey',
-    danger: true,
-  })
-  if (!sure) {
-    return
-  }
-  removing.value = passkey.id
+async function remove(id: number, name: string) {
   try {
-    await api.del(endpoints.account.passkey(passkey.id))
-    list.value = list.value.filter((p) => p.id !== passkey.id)
-    toast.success(`Removed the passkey "${passkey.name}"`)
+    await api.del(endpoints.account.passkey(id))
+    list.value = list.value.filter((p) => p.id !== id)
+    toast.success(`Removed the passkey "${name}"`)
   } catch (e) {
     toast.error("Couldn't remove the passkey", getErrorMessage(e))
-  } finally {
-    removing.value = null
   }
 }
 </script>
 
 <template>
-  <div class="box">
-    <h2 class="title is-5">Passkeys</h2>
-    <p class="section-note">
-      Sign in with your phone, computer or password manager instead of your password. A passkey
-      works only on this site, and your password still works too.
-    </p>
-
-    <KitAlert v-if="!supported" class="mb-3">This browser can't use passkeys.</KitAlert>
-    <KitErrorState
-      v-else-if="loadError !== null"
-      title="Couldn't load your passkeys"
-      :message="loadError"
+  <KitPagePanel
+    title="Passkeys"
+    description="Sign in with your phone, computer or password manager instead of your password. A passkey works only on this site, and your password still works too."
+  >
+    <KitPasskeyList
+      :passkeys="listed"
+      :loading="loading"
+      :error="loadError"
+      @add="openAdd"
       @retry="load"
-    />
-    <template v-else-if="!loading">
-      <KitEmptyState
-        v-if="list.length === 0"
-        title="No passkeys yet."
-        message="Add one to sign in without typing your password."
-      >
-        <template #icon><font-awesome-icon icon="fa-solid fa-key" /></template>
-      </KitEmptyState>
-      <ul v-else class="passkeys">
-        <li v-for="passkey in list" :key="passkey.id">
-          <template v-if="renaming === passkey.id">
-            <input
-              v-model="newName"
-              class="input is-small"
-              aria-label="New name"
-              maxlength="64"
-              @keyup.enter="finishRename"
-              @keyup.escape="renaming = null"
-            />
-            <button type="button" class="button is-small" @click="finishRename">Save</button>
-          </template>
-          <template v-else>
-            <span class="icon passkey-icon"><font-awesome-icon icon="fa-solid fa-key" /></span>
-            <span class="passkey-name">{{ passkey.name }}</span>
-            <span class="passkey-meta">
-              Added {{ when(passkey.createdAt) }} · last used {{ when(passkey.lastUsedAt) }}
-            </span>
-            <button type="button" class="button is-small is-text" @click="startRename(passkey)">
-              Rename
-            </button>
-            <button
-              type="button"
-              class="button is-small is-text has-text-danger"
-              :class="{ 'is-loading': removing === passkey.id }"
-              :disabled="removing === passkey.id"
-              @click="remove(passkey)"
-            >
-              Remove
-            </button>
-          </template>
-        </li>
-      </ul>
-    </template>
-
-    <button
-      v-if="supported"
-      type="button"
-      class="button mt-3"
-      :disabled="loading || loadError !== null"
-      @click="openAdd"
+      @rename="(passkey, name) => rename(Number(passkey.id), name)"
+      @remove="(passkey) => remove(Number(passkey.id), passkey.name)"
     >
-      <span class="icon"><font-awesome-icon icon="fa-solid fa-plus" /></span>
-      <span>Add a passkey</span>
-    </button>
+      <template #icon><font-awesome-icon icon="fa-solid fa-key" /></template>
+      <template #add-icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+    </KitPasskeyList>
 
     <KitDialog
       v-model:open="addOpen"
@@ -220,74 +161,40 @@ async function remove(passkey: Passkey) {
       :busy="adding"
       @submit="add"
     >
+      <!-- For the password manager, which fills in the password of the account this names. -->
       <input
         :value="auth.user?.username"
-        type="text"
+        aria-label="Username"
         autocomplete="username"
-        class="is-hidden"
-        aria-hidden="true"
-        tabindex="-1"
+        hidden
         readonly
       />
-      <div class="field">
-        <label class="label" for="passkey-password">Your password</label>
-        <input
-          id="passkey-password"
-          v-model="addPassword"
-          class="input"
+      <KitFormField
+        v-slot="field"
+        label="Your password"
+        hint="So that only you can add a way into your account."
+        :error="errors.password"
+        required
+      >
+        <KitTextField
+          v-model="form.password"
+          v-bind="field"
           type="password"
+          revealable
           autocomplete="current-password"
         />
-        <p class="help">So that only you can add a way into your account.</p>
-      </div>
-      <div class="field">
-        <label class="label" for="passkey-name">Name (optional)</label>
-        <input
-          id="passkey-name"
-          v-model="addName"
-          class="input"
-          type="text"
-          maxlength="64"
-          placeholder="Named after where it's kept, if left empty"
-        />
-      </div>
-      <KitAlert v-if="addError" tone="error" live>{{ addError }}</KitAlert>
+      </KitFormField>
+      <KitFormField
+        v-slot="field"
+        label="Name"
+        hint="Left empty, it is named after where it's kept."
+        :error="errors.name"
+      >
+        <KitTextField v-model="form.name" v-bind="field" maxlength="64" autocomplete="off" />
+      </KitFormField>
+      <KitAlert v-if="errors.add" tone="error" title="Couldn't add the passkey" live>
+        {{ errors.add }}
+      </KitAlert>
     </KitDialog>
-  </div>
+  </KitPagePanel>
 </template>
-
-<style scoped>
-.section-note {
-  max-width: 70ch;
-  color: var(--text-2);
-  font-size: var(--t-sm);
-  margin-bottom: var(--sp-3);
-}
-
-.passkeys {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-
-.passkeys li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-}
-
-.passkey-icon {
-  color: var(--text-2);
-}
-
-.passkey-name {
-  font-weight: 600;
-}
-
-.passkey-meta {
-  color: var(--text-2);
-  font-size: var(--t-sm);
-  margin-right: auto;
-}
-</style>

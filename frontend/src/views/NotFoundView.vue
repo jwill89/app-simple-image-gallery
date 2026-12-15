@@ -1,18 +1,16 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
-
-const router = useRouter()
+import { KitButton, KitPageHeader } from '@jwill89/shared-components-vue'
 </script>
 
 <template>
-  <section class="section">
-    <div class="container has-text-centered">
-      <h1 class="title is-1">404</h1>
-      <p class="subtitle">Page not found</p>
-      <button type="button" class="button is-primary" @click="router.push('/')">
-        <span class="icon"><font-awesome-icon icon="fa-solid fa-home" /></span>
-        <span>Go Home</span>
-      </button>
-    </div>
-  </section>
+  <div>
+    <KitPageHeader
+      title="404"
+      description="There is no page at this address. It may have moved, or the link may be wrong."
+    />
+    <KitButton :to="{ path: '/' }" variant="primary">
+      <template #icon><font-awesome-icon icon="fa-solid fa-images" /></template>
+      Go to the gallery
+    </KitButton>
+  </div>
 </template>
