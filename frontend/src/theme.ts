@@ -1,8 +1,8 @@
 /**
  * The color scheme: the device's, or light or dark as the reader picks. The pick is
- * kept in this browser. The active scheme is `data-theme` on <html>, which style.css
- * turns into `color-scheme` (every color token is light-dark()) and Bulma reads for
- * its own variables; with no pick there is no attribute, and both follow the device.
+ * kept in this browser. The active scheme is `data-theme` on <html>, which tokens.css
+ * turns into `color-scheme` (every color token is light-dark()); with no pick there
+ * is no attribute, and the page follows the device.
  *
  * Importing the module applies the stored pick, so main.ts imports it before the app
  * mounts.

@@ -33,6 +33,24 @@ export default [
     },
   },
   {
+    // The screens are built from the component kit, which took Bulma's place; Bulma
+    // doesn't come back in through a stylesheet or a class list imported from it.
+    name: 'gallery/kit-only',
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['bulma', 'bulma/*'],
+              message: 'The screens are built from the component kit, not Bulma.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Every API call goes through composables/useApi.ts, so a failure always
     // arrives as a structured ApiError, the session cookie always goes with it and
     // a 401 always reaches the auth store.

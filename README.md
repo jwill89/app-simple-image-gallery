@@ -38,7 +38,7 @@ searches, and admin-gated uploads.
 ## Tech stack
 
 - **Backend:** PHP 8.5, [Laravel 13](https://laravel.com/) (Eloquent, the session guard, the database queue and scheduler), SQLite (WAL).
-- **Frontend:** Vue 3 + TypeScript, Pinia, Vue Router, Vite, and the component kit ([shared-components-vue](https://github.com/jwill89/shared-components-vue)), which has taken Bulma's place on every screen.
+- **Frontend:** Vue 3 + TypeScript, Pinia, Vue Router, Vite, and the component kit ([shared-components-vue](https://github.com/jwill89/shared-components-vue)) for every screen.
 - **Media tooling:** `ffmpeg`/`ffprobe` (thumbnails, video metadata), PHP GD +
   `intervention/imagehash` (fingerprinting / duplicate detection).
 

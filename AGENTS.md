@@ -51,7 +51,7 @@ SaaS. Key features:
 | API docs | swagger-php 7 attributes → committed `backend/openapi.json`, served at `/api/openapi.json` and drawn at `/api/docs` by Swagger UI (`swagger-ui-dist`, from the build) |
 | Frontend | **Vue 3** (`<script setup>` + Composition API), TypeScript, [Pinia](https://pinia.vuejs.org/), Vue Router, `@simplewebauthn/browser` (passkeys) |
 | Build | **Vite** on Node **26+** (outputs to `frontend/dist`) |
-| Styling | The component kit, [shared-components-vue](https://github.com/jwill89/shared-components-vue), for the controls, dialogs, menus, tables and page frames, laid out by `layout.css`'s object and helper classes; Bulma's stylesheet is still loaded under them until the kit rollout's last step (`plans/kit-rollout.md`, §14); the palette in `tokens.css` (light and dark through `light-dark()`), the kit's colors drawn from it in `kit-theme.css`, and the rest in `style.css`; Font Awesome Pro from the kit package `@awesome.me/kit-4f2bd9b614` through `<font-awesome-icon>` |
+| Styling | The component kit, [shared-components-vue](https://github.com/jwill89/shared-components-vue), for the controls, dialogs, menus, tables and page frames, laid out by `layout.css`'s object and helper classes on `style.css`'s reset; the palette in `tokens.css` (light and dark through `light-dark()`), the kit's colors drawn from it in `kit-theme.css`; Font Awesome Pro from the kit package `@awesome.me/kit-4f2bd9b614` through `<font-awesome-icon>` |
 | Tests | **Pest 5** (`backend/tests/`, in-memory SQLite) + **Vitest** (`frontend/src/__tests__/`, jsdom) + **Playwright** with axe (`frontend/e2e/`, the built SPA served through Laravel, under its real Content-Security-Policy) |
 | Shared tooling | **[shared-tooling](https://github.com/jwill89/shared-tooling)**, the submodule at `shared/`: lint, test, CI and deploy settings every project uses |
 
@@ -146,11 +146,11 @@ SaaS. Key features:
 │   │   │                      #   thumbnails.ts (thumbnail URLs + the prefetch message, shared with the worker)
 │   │   ├── sw/                # The service worker: sw.ts (events) + cache.ts (caching, prefetch); built to /sw.js
 │   │   ├── __tests__/         # Vitest specs (*.spec.ts): useApi, endpoints, stores, theme, storage, …
-│   │   ├── layers.css         # The cascade's layers: base (Bulma, Font Awesome, style.css), then kit
+│   │   ├── layers.css         # The cascade's layers: base (style.css, Font Awesome), then kit
 │   │   ├── tokens.css         # The palette: every color token, light and dark
 │   │   ├── kit-theme.css      # The component kit's tokens, each set from one of the gallery's
 │   │   ├── layout.css         # The pages' layout: object and helper classes (the frame, stacks, clusters, type)
-│   │   └── style.css          # The gallery's own components' styles, and Bulma overrides until it goes
+│   │   └── style.css          # The reset the pages are drawn on, and the tag chips, blur and page fade
 │   └── dist/                  # Vite build output (gitignored); the deploy copies it into backend/public
 │
 ├── shared/                    # The shared-tooling submodule, pinned to a release tag (`task shared:update -- vX.Y.Z`)
@@ -544,7 +544,7 @@ Keep these invariants when editing auth or routes:
   or Dark in the navbar's `ThemeMenu`; the pick is kept in `localStorage` (`theme`) and applied as
   `data-theme="light|dark"` on `<html>`, or no attribute to follow the device. `main.ts` imports
   it first. Every color token in `tokens.css` is `light-dark(light, dark)` under `color-scheme:
-  light dark`, which the attribute narrows to one scheme, and Bulma reads the same attribute. No
+  light dark`, which the attribute narrows to one scheme. No
   style has a `prefers-color-scheme` query of its own. Vite's minifier lowers `light-dark()` to
   variables switched on `:root`, so in the built app an element's own `color-scheme` doesn't change
   its tokens: a surface dark in both schemes needs a token of its own (`--fav-on-scrim`).
@@ -570,7 +570,7 @@ Keep these invariants when editing auth or routes:
   and a chip or a breadcrumb looks its tag up with
   `tagById`/`tagByName` after `loadTagsById`/`loadTagsByName`, in batches of 100. The Tags page
   pages, filters and sorts on the server (`GET /tags?include=counts&limit&offset…`, §13).
-- **Feedback**: a *toast* is the kit's `useToast()`, which works outside a component too (the global error handler, a store), and an *alert* is `KitAlert` (a warning on one section of a page, the upload's summary). A toast's title says what happened, with no period ("Couldn't rename the list"), and its detail is the server's own message (`getErrorMessage(e)`) or what to do next; its tone sets how long it stays, and one with an action (Undo) stays until it is used or dismissed. The shared rule that wording fitting either is a toast, said once, came from here: a dialog showed a green banner while an identical toast slid in beside it. Bulma's `.notification` is intentionally left unstyled so ad-hoc banners cannot creep back. A field's label, hint and error come from `KitFormField`, the error under its input.
+- **Feedback**: a *toast* is the kit's `useToast()`, which works outside a component too (the global error handler, a store), and an *alert* is `KitAlert` (a warning on one section of a page, the upload's summary). A toast's title says what happened, with no period ("Couldn't rename the list"), and its detail is the server's own message (`getErrorMessage(e)`) or what to do next; its tone sets how long it stays, and one with an action (Undo) stays until it is used or dismissed. The shared rule that wording fitting either is a toast, said once, came from here: a dialog showed a green banner while an identical toast slid in beside it. A field's label, hint and error come from `KitFormField`, the error under its input.
 - **A page that loads its data has four states**: `KitLoadingState` with `class="page-loading"` (in `layout.css`: the spinner comes in late, so a quick load shows none), `KitErrorState` with the server's message and a retry, `KitEmptyState`, and the data. A failed load says so there and raises no toast; the failed state comes before the empty one, or a failed load reads as "nothing here". A view keeps the reason in `loadError`, null when the load went well.
 - **What sits over what:** dialogs and the lightbox 50 (an alert dialog 51), toasts 60, the kit's menus, lists of options and tooltips 70, over the navbar's 30. The toasts sit at the top right, the navbar's height down (`--kit-toast-inset-top`), so they cover the buttons of a page that has its own there: the media page gives a run of tag removals one toast with one Undo, since each would stay until dismissed and a stack of them would cover the tags.
 - **API calls** go through `composables/useApi.ts` (`get/post/put/patch/del/upload`), using paths from
@@ -582,7 +582,7 @@ Keep these invariants when editing auth or routes:
   directly in components.
 - **Types are generated** from the OpenAPI spec into `types/api.generated.ts` (`npm run gen:types`);
   import domain types from `types/index.ts` (friendly `Required<>` aliases), never the generated file.
-- **Lint, format, TypeScript and test settings** come from shared-tooling's `lint/web` package, `@jwill89/lint-web`, installed from `file:../shared/lint/web`. `eslint.config.ts` spreads its default, `vueConventions` and `tsStylistic` sets, then adds this project's own rules: the label rule's nesting option, Router's global components, and a ban on calling `fetch` outside `useApi.ts`. `prettier.config.js` re-exports the shared Prettier settings, and `tsconfig.{app,node}.json` extend the shared ones. A `catch (e)` reads the error with the `getError*` helpers in `useApi.ts`.
+- **Lint, format, TypeScript and test settings** come from shared-tooling's `lint/web` package, `@jwill89/lint-web`, installed from `file:../shared/lint/web`. `eslint.config.ts` spreads its default, `vueConventions` and `tsStylistic` sets, then adds this project's own rules: the label rule's nesting option, Router's global components, a ban on calling `fetch` outside `useApi.ts`, and a ban on importing `bulma`, which the kit replaced. `prettier.config.js` re-exports the shared Prettier settings, and `tsconfig.{app,node}.json` extend the shared ones. A `catch (e)` reads the error with the `getError*` helpers in `useApi.ts`.
 - **Stylelint** (`stylelint.config.js`, `npm run lint:css`) runs the shared config
   (`stylelint-config-standard`, with Vue SFC support) over the CSS and the SFC style blocks, and
   holds the palette rule (the shared `paletteRules`): no hex, and no `rgb()`/`hsl()` other than
@@ -612,8 +612,8 @@ Keep these invariants when editing auth or routes:
   tag colors), with the `--t-*` type scale and the `--sp-*` space scale. The pages lay out with
   `layout.css`, one stylesheet of object and helper classes (css.md, With object classes: the
   page frame, stacks, clusters, grids and type), each there because a page uses it; what is one
-  of a kind to a screen is in its scoped styles, and the gallery's own components' styles (and
-  Bulma's overrides, until it goes) are in `style.css`, all written against those tokens — no
+  of a kind to a screen is in its scoped styles, and `style.css` holds the reset the pages are
+  drawn on and the tag chips, the blur and the page fade, all written against those tokens — no
   raw color outside `tokens.css`. Every text
   pair reaches AAA contrast in both schemes, which `e2e/contrast.spec.ts` measures from the live
   theme; a pair added to the palette is added to it. Chrome is deliberately neutral; there is no brand accent.
@@ -624,8 +624,8 @@ Keep these invariants when editing auth or routes:
   category to a semantic color. `constants/categories.ts` maps a category's `color` to
   `tag--<hue>`; keep its `VALID_COLORS` in sync with
   `TagCategory::COLORS` (backend).
-- **The cascade** is in layers (`layers.css`, the first stylesheet `main.ts` imports): `base` holds Bulma, Font Awesome's stylesheet and `style.css`, `kit` the component kit's styles over them, and what is in neither beats both: components' scoped styles, `layout.css` and the tokens. `style.css` shares Bulma's layer because Bulma's heavier selectors win some of the contests between them (a table's stripes, the corners of joined buttons, a tag's size in a list) and the screens are drawn with that result; moved out of the layer, it would win them all. A scoped rule now always beats Bulma and `style.css`, however light its selector, so one that must still lose to them is written in `@layer base` (`AccountView`'s width). Layers turn `!important` around: the base layer's beats everything.
-- **Bulma's reset reaches into the kit** where the kit counts on the browser's own styles, since a layer beats only what another layer sets: `style.css` gives `h1` and `h2` their bold back, and lets an `svg`'s own size stand. A kit component that draws wrong here but not on the kit's own site is most likely this; the two rules go with Bulma.
+- **The cascade** is in layers (`layers.css`, the first stylesheet `main.ts` imports): `base` holds `style.css` and Font Awesome's stylesheet, `kit` the component kit's styles over them, and what is in neither beats both: components' scoped styles, `layout.css` and the tokens. `style.css` sits under the kit because its element rules (a plain button, a heading's size, a link's color) are the base the kit draws on, and the kit's own rules must win over them; a scoped rule beats it however light its selector. Layers turn `!important` around: the base layer's beats everything.
+- **`style.css`'s reset reaches into the kit** where the kit counts on the browser's own styles, since a layer beats only what another layer sets: the reset takes a heading's weight away, so `style.css` gives `h1` and `h2`, the kit's page and dialog titles among them, the gallery's 650. A kit component that draws wrong here but not on the kit's own site is most likely this.
 - **A few rules in `style.css` stand in for the kit**, each saying why: a menu item that is a link takes the text's color, as one that is a button does (`a.kit-option-list__item`), and a tag chip or `code` keeps its own width in a phone's stacked table cell, which the kit lays out as a grid. Each goes once the kit does it itself.
 - **The component kit** (`@jwill89/shared-components-vue`) is installed from a release's file by URL, so a later release is taken by installing its file. It draws no color of its own: `kit-theme.css` sets each of its color tokens from one of `tokens.css`'s, `kitTheme.spec.ts` fails on one left out, misspelled or not from the palette, and `contrast.spec.ts` measures every pair the kit names. `App.vue` mounts its toast, confirm and lightbox hosts once: a second toast host would be a second landmark named "Notifications (F8)", which axe refuses. It pins Reka UI to one version, and `package.json` holds the gallery to the same one (§10).
 - **Interactive primitives** come from the kit first, then from [Reka UI](https://reka-ui.com), never hand-rolled: the hand-rolled modals, menus and listboxes had no focus trap, no Escape handling and no `aria-modal`.
@@ -996,4 +996,4 @@ Each holds for the reason it gives; [shared/standards/](shared/standards/README.
 
 ## 14. Not yet meeting the standards
 
-- Since 2026-12-14: Bulma's stylesheet is still loaded under the kit, though no template uses its classes, with `style.css`'s overrides of it, and ESLint doesn't refuse `bulma` yet; the kit rollout's step 8 takes them out (components.md, The kit first; css.md, Layout).
+None.

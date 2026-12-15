@@ -7,10 +7,9 @@
  *
  * These colors are **display only**. They deliberately do not overlap with
  * the semantic palette (danger / success / warning / info), which is reserved
- * for state. A category stored as a Bulma semantic name (Artist as `danger`)
+ * for state. A category stored as a state's name (Artist was once `danger`)
  * would draw the Artist chip the same red as the delete button, muddying the
- * meaning of color and tying the tag palette to Bulma. The `tag--<hue>`
- * namespace below is ours and does not depend on Bulma.
+ * meaning of color. Categories have the `tag--<hue>` namespace below instead.
  *
  * Keep `VALID_COLORS` in sync with `TagCategory::COLORS` in the backend.
  */

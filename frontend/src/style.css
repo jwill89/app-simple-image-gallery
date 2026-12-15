@@ -1,5 +1,6 @@
 /* ═══════════════════════════════════════════════════════════
-   Gallery — Bulma overrides and the app's own styles
+   Gallery — the base the pages are drawn on, and the styles of
+   the gallery's own pieces the kit doesn't draw
 
    Every color, size and space comes from a token in tokens.css, which
    holds the palette and its three groups (chrome, semantic, tag). No
@@ -10,14 +11,128 @@
    Base
    ═══════════════════════════════════════════════════════════ */
 
-/* Bulma only sets the family on `body`, so anything outside that cascade
-   (and the document default) would fall back to Times New Roman.
-   The navbar is fixed over the top of the page, and the infinite scroll's
-   status over the bottom, so an element scrolled into view (by Tab, or a link
-   to it) stops clear of both rather than under them. */
-html {
+/* The browser's own margins, list bullets and heading sizes are cleared, and a
+   button starts plain, so what an element looks like comes from the kit,
+   layout.css or its component's styles, and from nothing it brings itself. */
+html,
+body,
+p,
+ol,
+ul,
+li,
+dl,
+dt,
+dd,
+blockquote,
+figure,
+fieldset,
+legend,
+textarea,
+pre,
+iframe,
+hr,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  margin: 0;
+  padding: 0;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-size: 100%;
+  font-weight: normal;
+}
+
+/* The kit's page and dialog titles take their weight from here. */
+h1,
+h2 {
+  font-weight: 650;
+}
+
+ul {
+  list-style: none;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: inherit;
+}
+
+img,
+video {
+  height: auto;
+  max-width: 100%;
+}
+
+iframe,
+fieldset {
+  border: none;
+}
+
+table {
+  border-collapse: collapse;
+  border-spacing: 0;
+}
+
+td,
+th {
+  padding: 0;
+  vertical-align: top;
+}
+
+td:not([align]),
+th:not([align]) {
+  text-align: inherit;
+}
+
+button,
+input,
+optgroup,
+select,
+textarea {
+  margin: 0;
   font-family: var(--font-sans);
+}
+
+button {
+  appearance: none;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font-size: 1em;
+  cursor: pointer;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  vertical-align: baseline;
+}
+
+/* The page never scrolls sideways, and keeps its scrollbar's room when it is too
+   short to scroll, so nothing shifts sideways going from one page to the next. The
+   navbar is fixed over the top of the page, and the infinite scroll's status over
+   the bottom, so an element scrolled into view (by Tab, or a link to it) stops
+   clear of both rather than under them. */
+html {
+  box-sizing: border-box;
+  min-width: 300px;
+  overflow: hidden scroll;
   background-color: var(--surface-0);
+  font-family: var(--font-sans);
+  text-rendering: optimizelegibility;
+  text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   scroll-padding-block: calc(var(--navbar-h) + var(--sp-4)) 4rem;
 }
 
@@ -34,30 +149,25 @@ body {
   outline-offset: 2px;
 }
 
-/* Bulma colors a focused link's or button's ring itself, by this selector. */
-a:focus-visible,
-button:focus-visible {
-  outline-color: var(--focus);
-}
-
-code,
-pre,
-.is-mono {
-  font-family: var(--font-mono);
-}
-
+/* A value, such as a hash or an id, set apart in its own type and weight wherever it
+   stands, a table's bold row heading too. */
 code {
-  background-color: var(--surface-2);
+  padding: 0.1em 0.35em;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
+  background-color: var(--surface-2);
   color: var(--text-2);
+  font-family: var(--font-mono);
   font-size: 0.9em;
-  padding: 0.1em 0.35em;
+  font-weight: normal;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
 }
 
-/* Bulma's link color, from the palette rather than the framework's blue. */
 a {
   color: var(--link);
+  text-decoration: none;
+  cursor: pointer;
 }
 
 /* A menu's links read as its other items do: the kit leaves them the page's link color. */
@@ -67,609 +177,9 @@ a.kit-option-list__item:any-link {
 
 /* A link inside a sentence must stand out by more than its color, which sits
    too close to the text around it (WCAG 1.4.1). */
-p a:not(.button, .tag, .kit-button) {
+p a:not(.kit-button) {
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-
-hr {
-  background-color: var(--border);
-  height: 1px;
-  margin: var(--sp-4) 0;
-}
-
-/* Bulma fades the colors of its links, buttons, fields, icons and page links,
-   and turns the navbar burger's bars into a cross. */
-@media (prefers-reduced-motion: reduce) {
-  a,
-  button,
-  .input,
-  .textarea,
-  .select select,
-  .select::after,
-  .icon,
-  .pagination-link,
-  .pagination-next,
-  .pagination-previous,
-  .navbar-burger span {
-    transition: none;
-  }
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Density — Bulma's block defaults are magazine-sized
-   `.section` is 48px on every side and `.footer` 48/24/96,
-   which costs ~200px of vertical space and 96px of horizontal
-   space on a phone.
-   ═══════════════════════════════════════════════════════════ */
-
-.section {
-  padding: var(--sp-3) var(--sp-4);
-}
-
-@media screen and (width >= 769px) {
-  .section {
-    padding: var(--sp-4) var(--sp-5);
-  }
-}
-
-.footer {
-  background-color: var(--surface-1);
-  color: var(--text-3);
-  font-size: var(--t-sm);
-  padding: var(--sp-4) var(--sp-4);
-  border-top: 1px solid var(--border);
-}
-
-.footer a {
-  color: var(--text-2);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.footer a:hover {
-  color: var(--text-1);
-}
-
-.footer .content p:not(:last-child) {
-  margin-bottom: var(--sp-1);
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Typography — a scale that is actually used.
-   A bare .title is the page-title size, so a view needn't pick
-   between .title and .title.is-4.
-   ═══════════════════════════════════════════════════════════ */
-
-/* The kit leaves its page and dialog titles to the browser's bold, which Bulma's
-   reset takes away. */
-h1,
-h2 {
-  font-weight: 650;
-}
-
-/* The kit's icons carry their size as attributes, which Bulma's reset overrides. */
-svg {
-  width: revert-layer;
-  height: revert-layer;
-}
-
-.title {
-  color: var(--text-1);
-  font-weight: 650;
-  line-height: var(--lh-tight);
-  letter-spacing: -0.01em;
-}
-
-.title:not(.is-1, .is-2, .is-3, .is-4, .is-5, .is-6) {
-  font-size: var(--t-xl);
-}
-
-.title.is-1 {
-  font-size: 2rem;
-}
-
-.title.is-2 {
-  font-size: 1.75rem;
-}
-
-.title.is-3 {
-  font-size: var(--t-xl);
-}
-
-.title.is-4 {
-  font-size: 1.375rem;
-}
-
-.title.is-5 {
-  font-size: var(--t-lg);
-}
-
-.title.is-6 {
-  font-size: var(--t-base);
-}
-
-.subtitle {
-  color: var(--text-2);
-  font-size: var(--t-base);
-}
-
-/* Bulma spaces `.icon` inside `.button` but not inside `.title`, so a heading
-   would render as "≋Category Mappings" with the glyph against the text. */
-.title .icon,
-.subtitle .icon {
-  margin-right: 0.4em;
-}
-
-.help {
-  font-size: var(--t-sm);
-  color: var(--text-3);
-}
-
-.help.is-danger {
-  color: var(--danger);
-}
-
-.help.is-success {
-  color: var(--success);
-}
-
-.help.is-warning {
-  color: var(--warning);
-}
-
-.label {
-  color: var(--text-1);
-  font-size: var(--t-md);
-  font-weight: 600;
-}
-
-.heading {
-  font-size: var(--t-xs);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  font-weight: 500;
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Navbar
-   ═══════════════════════════════════════════════════════════ */
-
-.navbar {
-  background-color: var(--surface-1);
-  border-bottom: 1px solid var(--border);
-  min-height: var(--navbar-h);
-}
-
-.navbar-item {
-  font-size: var(--t-md);
-  color: var(--text-2);
-}
-
-/* Bulma draws the burger in its link blue. */
-.navbar-burger {
-  color: var(--text-2);
-}
-
-/* Hover/selected styling is scoped to anchors only. Bulma also uses
-   `.navbar-item` for the plain `<div>` wrappers around the search field, the
-   toggles and the per-page select — highlighting those would make inert cells
-   look like clickable navigation.
-   No corner radius: these are full-height cells in a full-width bar, so a
-   rounded highlight floats oddly inside the bar instead of filling its slot. */
-a.navbar-item:hover {
-  background-color: var(--surface-2);
-  color: var(--text-1);
-}
-
-/* The current page is underlined as well as lit, so it doesn't rest on the
-   fill alone. */
-a.navbar-item.is-selected {
-  background-color: var(--surface-3);
-  color: var(--text-1);
-  font-weight: 550;
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 4px;
-}
-
-/* With infinite scroll the artwork passes under this bar continuously. The bar
-   is opaque — never translucent, because nav labels would sit on a backdrop
-   whose contrast changes with whatever thumbnail is beneath. Separation comes
-   from elevation instead, and only once there is something to sit above. */
-.navbar.is-fixed-top.is-scrolled {
-  border-bottom-color: var(--border-strong);
-  box-shadow: var(--shadow-2);
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Buttons — neutral chrome.
-   Hierarchy comes from fill weight, not hue. Color is reserved
-   for genuinely destructive or cautionary actions.
-   ═══════════════════════════════════════════════════════════ */
-
-.button {
-  font-family: inherit;
-  font-size: var(--t-md);
-  font-weight: 500;
-  height: 2.125rem;
-  border-radius: var(--r-md);
-  background-color: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  color: var(--text-1);
-  box-shadow: none;
-  transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease,
-    color 0.12s ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .button {
-    transition: none;
-  }
-}
-
-.button:hover:not([disabled]) {
-  background-color: var(--surface-3);
-  border-color: var(--border-strong);
-  color: var(--text-1);
-}
-
-.button:focus-visible {
-  box-shadow: var(--focus-ring);
-}
-
-/* Bulma paints a disabled button in its own colors, by variant. Here it keeps
-   its variant's look, faded; each variant below lists its disabled form. */
-.button[disabled],
-.button.is-disabled {
-  background-color: var(--surface-2);
-  border-color: var(--border-strong);
-  box-shadow: none;
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.button.is-small {
-  font-size: var(--t-sm);
-  height: 1.75rem;
-}
-
-.button.is-medium {
-  font-size: var(--t-base);
-  height: 2.5rem;
-}
-
-/* Primary = the one action that matters here. Colorless, but the highest
-   contrast thing on screen, so it still wins the eye. */
-.button.is-primary,
-.button.is-primary[disabled] {
-  background-color: var(--text-1);
-  border-color: var(--text-1);
-  color: var(--surface-0);
-}
-
-.button.is-primary:hover:not([disabled]) {
-  background-color: var(--text-2);
-  border-color: var(--text-2);
-  color: var(--surface-0);
-}
-
-/* Quiet: secondary actions that shouldn't compete. */
-.button.is-ghost,
-.button.is-ghost[disabled],
-.button.is-light,
-.button.is-light[disabled] {
-  background-color: transparent;
-  border-color: transparent;
-  color: var(--text-2);
-  text-decoration: none;
-}
-
-.button.is-ghost:hover:not([disabled]),
-.button.is-light:hover:not([disabled]) {
-  background-color: var(--surface-2);
-  color: var(--text-1);
-}
-
-/* A text button: a link's look, for a row's quiet actions. */
-.button.is-text,
-.button.is-text[disabled] {
-  background-color: transparent;
-  border-color: transparent;
-  color: var(--text-2);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.button.is-text:hover:not([disabled]) {
-  background-color: var(--surface-2);
-  color: var(--text-1);
-}
-
-.button.is-danger,
-.button.is-danger[disabled] {
-  background-color: var(--danger);
-  border-color: var(--danger);
-  color: var(--danger-fg);
-}
-
-/* A filled button's hover moves its fill toward the body text: darker under the
-   light scheme's white label, lighter under the dark scheme's dark one, so the
-   label gains contrast either way. */
-.button.is-danger:hover:not([disabled]) {
-  background-color: color-mix(in srgb, var(--danger) 85%, var(--text-1));
-  border-color: color-mix(in srgb, var(--danger) 85%, var(--text-1));
-  color: var(--danger-fg);
-}
-
-.button.is-warning,
-.button.is-warning[disabled] {
-  background-color: var(--warning);
-  border-color: var(--warning);
-  color: var(--warning-fg);
-}
-
-.button.is-warning:hover:not([disabled]) {
-  background-color: color-mix(in srgb, var(--warning) 85%, var(--text-1));
-  border-color: color-mix(in srgb, var(--warning) 85%, var(--text-1));
-  color: var(--warning-fg);
-}
-
-.button.is-info {
-  background-color: var(--surface-3);
-  border-color: var(--border-strong);
-  color: var(--text-1);
-}
-
-.button.is-danger.is-outlined,
-.button.is-danger.is-outlined[disabled] {
-  background-color: transparent;
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.button.is-danger.is-outlined:hover:not([disabled]) {
-  background-color: var(--danger-soft);
-  color: var(--danger);
-}
-
-.button.is-warning.is-outlined,
-.button.is-warning.is-outlined[disabled] {
-  background-color: transparent;
-  border-color: var(--warning);
-  color: var(--warning);
-}
-
-.button.is-warning.is-outlined:hover:not([disabled]) {
-  background-color: var(--warning-soft);
-  color: var(--warning);
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Form controls
-   ═══════════════════════════════════════════════════════════ */
-
-.input,
-.textarea,
-.select select {
-  background-color: var(--surface-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  color: var(--text-1);
-  font-family: inherit;
-  font-size: var(--t-md);
-  box-shadow: none;
-}
-
-.input,
-.select select {
-  height: 2.125rem;
-}
-
-.input:hover,
-.textarea:hover,
-.select select:hover {
-  border-color: var(--border-strong);
-}
-
-.input:focus,
-.textarea:focus,
-.select select:focus,
-.input:focus-visible,
-.textarea:focus-visible,
-.select select:focus-visible {
-  border-color: var(--focus);
-  box-shadow: var(--focus-ring);
-  outline: none;
-}
-
-.input::placeholder,
-.textarea::placeholder {
-  color: var(--text-3);
-}
-
-/* A field's icons, which Bulma draws from its own grays and, on focus, its
-   link blue. */
-.control.has-icons-left,
-.control.has-icons-right {
-  --bulma-input-icon-color: var(--text-3);
-  --bulma-input-icon-hover-color: var(--text-2);
-  --bulma-input-icon-focus-color: var(--text-2);
-}
-
-/* Bulma draws a select's arrow in its link blue, from this variable. */
-.select {
-  --bulma-arrow-color: var(--text-3);
-}
-
-.checkbox,
-.radio {
-  font-size: var(--t-md);
-  color: var(--text-2);
-}
-
-.checkbox:hover,
-.radio:hover {
-  color: var(--text-1);
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Tables — dense. Bulma's rows are 50px for a single line of text.
-   ═══════════════════════════════════════════════════════════ */
-
-.table {
-  background-color: transparent;
-  color: var(--text-2);
-  font-size: var(--t-md);
-}
-
-.table th {
-  color: var(--text-3);
-  font-size: var(--t-xs);
-  font-weight: 500;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  border-bottom: 1px solid var(--border);
-  padding: var(--sp-2) var(--sp-3);
-  white-space: nowrap;
-}
-
-.table td {
-  border-bottom: 1px solid var(--border);
-  border-top: none;
-  padding: var(--sp-2) var(--sp-3);
-  vertical-align: middle;
-}
-
-.table thead th {
-  border-bottom-color: var(--border-strong);
-}
-
-.table.is-striped tbody tr:nth-child(even) {
-  background-color: transparent;
-}
-
-.table.is-hoverable tbody tr:hover {
-  background-color: var(--surface-1);
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Panels
-   ═══════════════════════════════════════════════════════════ */
-
-.box,
-.card {
-  background-color: var(--surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-1);
-  color: var(--text-2);
-}
-
-.card-footer,
-.card-footer-item {
-  border-color: var(--border);
-  color: var(--text-2);
-  font-size: var(--t-sm);
-}
-
-/* Bulma's `.notification` is deliberately not styled here — inline alerts go
-   through the kit's KitAlert, which draws its tone from the same tokens as the
-   toasts. Styling `.notification` would bring back ad-hoc banners colored from
-   the framework palette. Field validation stays on `.help.is-danger` beside its
-   input. */
-
-/* ═══════════════════════════════════════════════════════════
-   Bulma's color helpers, drawn from the palette
-   Bulma writes them !important, in its own colors (a fixed
-   gray, the framework's state hues), which fall short of the
-   contrast the tokens hold in one scheme or the other. Each one
-   the views use is matched here, !important as Bulma's is.
-   ═══════════════════════════════════════════════════════════ */
-
-.has-text-grey,
-.has-text-grey-light {
-  color: var(--text-3) !important;
-}
-
-.has-text-danger {
-  color: var(--danger) !important;
-}
-
-.has-text-warning {
-  color: var(--warning) !important;
-}
-
-.has-text-success {
-  color: var(--success) !important;
-}
-
-.has-text-info,
-.has-text-info-dark {
-  color: var(--info) !important;
-}
-
-.has-text-link {
-  color: var(--link) !important;
-}
-
-.has-background-danger-light {
-  background-color: var(--danger-soft) !important;
-}
-
-/* ═══════════════════════════════════════════════════════════
-   Pagination
-   ═══════════════════════════════════════════════════════════ */
-
-.pagination {
-  font-size: var(--t-md);
-}
-
-.pagination-link,
-.pagination-previous,
-.pagination-next {
-  background-color: transparent;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-md);
-  color: var(--text-2);
-  min-width: 2.125rem;
-  height: 2.125rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.pagination-link:hover,
-.pagination-previous:hover,
-.pagination-next:hover {
-  background-color: var(--surface-2);
-  border-color: var(--border-strong);
-  color: var(--text-1);
-}
-
-.pagination-link.is-current {
-  background-color: var(--text-1);
-  border-color: var(--text-1);
-  color: var(--surface-0);
-}
-
-.pagination-ellipsis {
-  color: var(--text-3);
-}
-
-.pagination-previous.is-disabled,
-.pagination-next.is-disabled {
-  color: var(--text-3);
-  border-color: var(--border);
-  background-color: transparent;
-  cursor: not-allowed;
-}
-
-.pagination-previous.is-disabled:hover,
-.pagination-next.is-disabled:hover {
-  border-color: var(--border);
-  color: var(--text-3);
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -678,16 +188,6 @@ a.navbar-item.is-selected {
    `tag--<hue>` only. These never carry state, and no semantic
    token appears in this block.
    ═══════════════════════════════════════════════════════════ */
-
-.tag:not(body) {
-  background-color: var(--surface-2);
-  border-radius: var(--r-sm);
-  color: var(--text-2);
-  font-size: var(--t-sm);
-  height: auto;
-  min-height: 1.6rem;
-  padding: 0.1em 0.55em;
-}
 
 /* A tag as a chip: its name in its category's color, the size of the text around it. */
 .tag-chip {
@@ -711,52 +211,42 @@ code {
   justify-self: start;
 }
 
-.tag.is-medium:not(body) {
-  font-size: var(--t-md);
-  min-height: 1.8rem;
-}
-
-.tag.is-small:not(body) {
-  font-size: var(--t-xs);
-  min-height: 1.4rem;
-}
-
-.tag--rose:not(body) {
+.tag--rose {
   background-color: var(--tag-rose);
   color: var(--tag-ink);
 }
 
-.tag--amber:not(body) {
+.tag--amber {
   background-color: var(--tag-amber);
   color: var(--tag-ink);
 }
 
-.tag--emerald:not(body) {
+.tag--emerald {
   background-color: var(--tag-emerald);
   color: var(--tag-ink);
 }
 
-.tag--sky:not(body) {
+.tag--sky {
   background-color: var(--tag-sky);
   color: var(--tag-ink);
 }
 
-.tag--violet:not(body) {
+.tag--violet {
   background-color: var(--tag-violet);
   color: var(--tag-ink);
 }
 
-.tag--teal:not(body) {
+.tag--teal {
   background-color: var(--tag-teal);
   color: var(--tag-ink);
 }
 
-.tag--orange:not(body) {
+.tag--orange {
   background-color: var(--tag-orange);
   color: var(--tag-ink);
 }
 
-.tag--lime:not(body) {
+.tag--lime {
   background-color: var(--tag-lime);
   color: var(--tag-ink);
 }
@@ -764,9 +254,9 @@ code {
 /* General holds the overwhelming majority of tags, so it stays the quietest
    chip — but it is still a chip. A transparent fill would read as loose text
    with a hairline around it rather than as a tag. */
-.tag--neutral:not(body) {
-  background-color: var(--surface-3);
+.tag--neutral {
   border: 1px solid var(--border-strong);
+  background-color: var(--surface-3);
   color: var(--text-1);
 }
 
@@ -782,17 +272,6 @@ code {
 @media (prefers-reduced-motion: reduce) {
   .thumb-blur {
     transition: none;
-  }
-}
-
-/* Bulma's spinners on a loading button or field, and its loader, hold still
-   as a ring. */
-@media (prefers-reduced-motion: reduce) {
-  .button.is-loading::after,
-  .control.is-loading::after,
-  .select.is-loading::after,
-  .loader {
-    animation: none;
   }
 }
 
