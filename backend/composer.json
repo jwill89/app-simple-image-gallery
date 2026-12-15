@@ -14,7 +14,7 @@
         "ext-pdo_sqlite": "*",
         "intervention/image": "^4.4.3",
         "intervention/imagehash": "^1.0",
-        "laravel/framework": "^13.46",
+        "laravel/framework": "^13.47",
         "laravel/passkeys": "0.3.0",
         "laravel/tinker": "^3.2.0"
     },
