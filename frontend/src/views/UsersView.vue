@@ -8,6 +8,8 @@ import {
   KitPageHeader,
   KitTextField,
   confirm,
+  formatCount,
+  formatDay,
   useToast,
 } from '@jwill89/shared-components-vue'
 import type { KitColumn } from '@jwill89/shared-components-vue'
@@ -34,8 +36,7 @@ const COLUMNS: KitColumn<User>[] = [
     key: 'createdAt',
     label: 'Joined',
     sortable: true,
-    text: (user) =>
-      user.createdAt === null ? 'Unknown' : new Date(user.createdAt).toLocaleDateString(),
+    text: (user) => (user.createdAt === null ? 'Unknown' : formatDay(user.createdAt)),
     sortValue: (user) => user.createdAt ?? '',
   },
   { key: 'actions', label: 'Actions', hideLabel: true, align: 'end' },
@@ -161,7 +162,7 @@ async function deleteUser(user: User) {
         :columns="COLUMNS"
         row-key="id"
         label="Users"
-        :count-text="(count) => `${count.toLocaleString()} account${count === 1 ? '' : 's'}`"
+        :count-text="(count) => `${formatCount(count)} account${count === 1 ? '' : 's'}`"
         :loading="loading"
         :error="loadError"
         error-title="Couldn't load the accounts"

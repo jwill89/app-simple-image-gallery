@@ -10,6 +10,7 @@ import {
   KitPageHeader,
   KitSelect,
   KitTextField,
+  formatCount,
   useToast,
 } from '@jwill89/shared-components-vue'
 import type { KitColumn } from '@jwill89/shared-components-vue'
@@ -281,7 +282,7 @@ const deleteBusy = ref(false)
 /** What deleting the tag takes away. */
 const deleteDescription = computed(() => {
   const count = removing.value?.mediaCount ?? 0
-  const items = `${count.toLocaleString()} media item${count === 1 ? '' : 's'}`
+  const items = `${formatCount(count)} media item${count === 1 ? '' : 's'}`
   return `${count === 0 ? 'No media has it.' : `It comes off ${items}.`} It can't be undone.`
 })
 
@@ -359,7 +360,7 @@ onMounted(loadTags)
       page-size-label="Tags on a page"
       searchable
       search-label="Search tags"
-      :count-text="(count) => `${count.toLocaleString()} tag${count === 1 ? '' : 's'}`"
+      :count-text="(count) => `${formatCount(count)} tag${count === 1 ? '' : 's'}`"
       :loading="loading"
       :error="loadError"
       error-title="Couldn't load the tags"
@@ -381,8 +382,8 @@ onMounted(loadTags)
             name: 'media-with-tags',
             params: { page: 1, perPage: 40, tags: row.tagName },
           }"
-          :aria-label="`${row.mediaCount.toLocaleString()} media tagged ${row.tagName}`"
-          >{{ row.mediaCount.toLocaleString() }}</router-link
+          :aria-label="`${formatCount(row.mediaCount)} media tagged ${row.tagName}`"
+          >{{ formatCount(row.mediaCount) }}</router-link
         >
         <span v-else>0</span>
       </template>

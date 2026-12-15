@@ -132,12 +132,13 @@
   list-style: none;
 }
 
-/* A table row's buttons, at its right end: one line where the table is one, and wrapping in a
-   phone's cards. */
+/* A table row's buttons, at its right end: one line where the table is one, and wrapping at
+   the end of a phone's card, where the kit starts what a cell holds at the card's left. */
 .row-actions {
   display: inline-flex;
   flex-wrap: wrap;
   justify-content: flex-end;
+  justify-self: end;
 }
 
 /* A table cell that is all a link is pressed over 44 px, into the cell's own padding. */

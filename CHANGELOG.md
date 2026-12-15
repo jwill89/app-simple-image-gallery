@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Upload page refuses a file that is too large or of a kind the gallery doesn't take as soon as it is chosen, saying why, instead of when the upload runs.
 - A category's color is chosen from a set of options the arrow keys move through.
 - The full-size view swipes between pictures on a touch screen.
+- File sizes and the day an account joined are written as the rest of the pages write them, in the page's language: "3.4 MB", "512 bytes", "Dec 14, 2026".
 - Pages load less styling: the stylesheet every page downloads is about a quarter of its old size compressed (20 KB, down from 86 KB), now that the old CSS framework, Bulma, is gone.
 
 ### Fixed

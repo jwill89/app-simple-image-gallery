@@ -626,7 +626,6 @@ Keep these invariants when editing auth or routes:
   `TagCategory::COLORS` (backend).
 - **The cascade** is in layers (`layers.css`, the first stylesheet `main.ts` imports): `base` holds `style.css` and Font Awesome's stylesheet, `kit` the component kit's styles over them, and what is in neither beats both: components' scoped styles, `layout.css` and the tokens. `style.css` sits under the kit because its element rules (a plain button, a heading's size, a link's color) are the base the kit draws on, and the kit's own rules must win over them; a scoped rule beats it however light its selector. Layers turn `!important` around: the base layer's beats everything.
 - **`style.css`'s reset reaches into the kit** where the kit counts on the browser's own styles, since a layer beats only what another layer sets: the reset takes a heading's weight away, so `style.css` gives `h1` and `h2`, the kit's page and dialog titles among them, the gallery's 650. A kit component that draws wrong here but not on the kit's own site is most likely this.
-- **A few rules in `style.css` stand in for the kit**, each saying why: a menu item that is a link takes the text's color, as one that is a button does (`a.kit-option-list__item`), and a tag chip or `code` keeps its own width in a phone's stacked table cell, which the kit lays out as a grid. Each goes once the kit does it itself.
 - **The component kit** (`@jwill89/shared-components-vue`) is installed from a release's file by URL, so a later release is taken by installing its file. It draws no color of its own: `kit-theme.css` sets each of its color tokens from one of `tokens.css`'s, `kitTheme.spec.ts` fails on one left out, misspelled or not from the palette, and `contrast.spec.ts` measures every pair the kit names. `App.vue` mounts its toast, confirm and lightbox hosts once: a second toast host would be a second landmark named "Notifications (F8)", which axe refuses. It pins Reka UI to one version, and `package.json` holds the gallery to the same one (§10).
 - **Interactive primitives** come from the kit first, then from [Reka UI](https://reka-ui.com), never hand-rolled: the hand-rolled modals, menus and listboxes had no focus trap, no Escape handling and no `aria-modal`.
   - A dialog is `KitDialog`. One with fields takes a `submit-label`, which makes its body a form (Enter sends it) and its footer Cancel and that button; a button isn't grayed out while the form is incomplete, and pressing it says what is missing. One that destroys something adds `alert` and `danger`.
@@ -845,7 +844,8 @@ Keep these invariants when editing auth or routes:
   among them, must show its data and pass axe at WCAG 2.2 AA and its AAA rules (shared-tooling's
   `test/a11y`, `[...WCAG_22_AA, 'wcag2aaa']`) in both color schemes, every text pair must reach AAA contrast (`contrast.spec.ts`), no page may meet a page error or
   a CSP refusal, every third party a page loads must be named on the privacy page, a new
-  account must keep a favorite across a reload, and an admin must be able to upload a picture,
+  account must keep a favorite across a reload, Enter in a tag picker must pick the first match of
+  the latest answer, and an admin must be able to upload a picture,
   settle a duplicate either way and change an account's role. The specs find elements
   by role and name, never by a CSS class, and so held unchanged through the move onto the component kit.
   They check a page with `axeFindings` (`e2e/fixtures.ts`), which waits for its transitions to

@@ -19,6 +19,7 @@ import {
   KitPageHeader,
   KitPagination,
   KitSpinner,
+  formatCount,
 } from '@jwill89/shared-components-vue'
 import { useGalleryData } from '../composables/useGalleryData'
 import { useGalleryStore } from '../stores/gallery'
@@ -120,9 +121,9 @@ const headerMeta = computed(() => {
   if (totalPages.value === 0) {
     return undefined
   }
-  const total = store.totalMedia.toLocaleString()
+  const total = formatCount(store.totalMedia)
   if (isInfiniteScroll.value) {
-    return `${displayItems.value.length.toLocaleString()} loaded`
+    return `${formatCount(displayItems.value.length)} loaded`
   }
   return props.tags
     ? `Page ${props.page} of ${totalPages.value}`
@@ -139,8 +140,8 @@ const topItemIndex = ref(1)
 
 const statusPosition = computed(() => {
   const known = props.tags ? listingTotal.value : store.totalMedia
-  const total = known > 0 ? known.toLocaleString() : '?'
-  return `${topItemIndex.value.toLocaleString()} of ${total}`
+  const total = known > 0 ? formatCount(known) : '?'
+  return `${formatCount(topItemIndex.value)} of ${total}`
 })
 
 /** The grid route for a given page (infinite scroll always uses 40-item pages). */
@@ -668,7 +669,7 @@ function onCardClick(id: number) {
           <span>{{ headerTitle }}</span>
         </span>
         <span class="scroll-status-pos">{{ statusPosition }}</span>
-        <span class="scroll-status-loaded">{{ displayItems.length.toLocaleString() }} loaded</span>
+        <span class="scroll-status-loaded">{{ formatCount(displayItems.length) }} loaded</span>
         <KitButton size="small" class="scroll-status-top" @click="scrollToTop">
           <template #icon><font-awesome-icon icon="fa-solid fa-arrow-up" /></template>
           Back to top

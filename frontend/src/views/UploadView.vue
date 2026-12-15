@@ -9,6 +9,8 @@ import {
   KitIconButton,
   KitPageHeader,
   KitPagePanel,
+  formatBytes,
+  formatCount,
   useToast,
 } from '@jwill89/shared-components-vue'
 import type { KitFileFieldWords, KitFileKind } from '@jwill89/shared-components-vue'
@@ -70,7 +72,7 @@ let uploadRun = 0
 
 /** "1 file", "3 files". */
 function fileCount(n: number): string {
-  return `${n.toLocaleString()} file${n === 1 ? '' : 's'}`
+  return `${formatCount(n)} file${n === 1 ? '' : 's'}`
 }
 
 const IMAGE_EXTENSIONS = [
@@ -168,19 +170,6 @@ const uploadSummary = computed(() => {
 })
 
 const totalSize = computed(() => queue.value.reduce((sum, { file }) => sum + file.size, 0))
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`
-  }
-  if (bytes < 1024 * 1024) {
-    return (bytes / 1024).toFixed(1) + ' KB'
-  }
-  if (bytes < 1024 * 1024 * 1024) {
-    return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-  }
-  return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
-}
 
 function getFileExt(name: string): string {
   return '.' + (name.split('.').pop()?.toLowerCase() ?? '')
@@ -465,7 +454,7 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
   if (applied.length > 0) {
     const tags = applied.reduce((sum, s) => sum + s.tagsApplied, 0)
     toast.success(
-      `Applied ${tags.toLocaleString()} Danbooru tag${tags === 1 ? '' : 's'}`,
+      `Applied ${formatCount(tags)} Danbooru tag${tags === 1 ? '' : 's'}`,
       `To ${fileCount(applied.length)}.`,
     )
   }
@@ -492,7 +481,7 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
     <SignInGate admin>
       <KitPageHeader
         title="Upload"
-        :description="`${store.totalMedia.toLocaleString()} items in gallery`"
+        :description="`${formatCount(store.totalMedia)} items in gallery`"
       />
 
       <div class="stack">
@@ -522,7 +511,7 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
         <KitPagePanel
           v-if="queue.length > 0"
           :title="`${fileCount(queue.length)} to upload`"
-          :description="formatSize(totalSize)"
+          :description="formatBytes(totalSize)"
         >
           <template #actions>
             <KitButton v-if="!uploading" variant="quiet" @click="clearFiles">
@@ -536,7 +525,7 @@ function reportTagImports(settled: TagImportStatus[], stillWaiting: number) {
                 <font-awesome-icon :icon="fileIcon(item.file)" />
                 <span>{{ item.file.name }}</span>
               </span>
-              <span class="note">{{ formatSize(item.file.size) }}</span>
+              <span class="note">{{ formatBytes(item.file.size) }}</span>
               <span v-if="item.result" class="queue-status" :class="`is-${item.result.status}`">
                 <font-awesome-icon
                   :icon="STATUS_ICONS[item.result.status]"

@@ -10,6 +10,7 @@ import {
   KitPagePanel,
   KitTooltip,
   confirm,
+  formatCount,
   useToast,
 } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getErrorStatus } from '../composables/useApi'
@@ -78,7 +79,7 @@ async function runScan() {
 
 async function deleteSelected() {
   const ids = [...selected.value]
-  const items = `${ids.length.toLocaleString()} media item${ids.length === 1 ? '' : 's'}`
+  const items = `${formatCount(ids.length)} media item${ids.length === 1 ? '' : 's'}`
   const sure = await confirm({
     title: `Delete ${items}?`,
     message: `This removes the selected ${ids.length === 1 ? 'file and its tags' : 'files and their tags'} for good. It can't be undone.`,
@@ -93,7 +94,7 @@ async function deleteSelected() {
   try {
     const result = await api.post<BulkDeleteResult>(endpoints.media.bulkDelete, { mediaIds: ids })
     const deleted = result?.totalDeleted ?? 0
-    toast.success(`Deleted ${deleted.toLocaleString()} media item${deleted === 1 ? '' : 's'}`)
+    toast.success(`Deleted ${formatCount(deleted)} media item${deleted === 1 ? '' : 's'}`)
     selected.value.clear()
     await loadReport()
     await store.refreshTotals()
@@ -171,7 +172,7 @@ watch(authenticated, (isAdmin) => {
         title="Duplicates"
         :description="
           report
-            ? `${report.duplicatesFound.toLocaleString()} pair${report.duplicatesFound === 1 ? '' : 's'}`
+            ? `${formatCount(report.duplicatesFound)} pair${report.duplicatesFound === 1 ? '' : 's'}`
             : undefined
         "
       >
@@ -214,7 +215,10 @@ watch(authenticated, (isAdmin) => {
           :stats="[
             { label: 'Report file', value: report.reportFile },
             { label: 'Generated', value: report.generatedAt || 'Unknown' },
-            { label: 'Images compared', value: report.imagesCompared?.toLocaleString() || '—' },
+            {
+              label: 'Images compared',
+              value: report.imagesCompared === null ? '—' : formatCount(report.imagesCompared),
+            },
             { label: 'Duplicates found', value: report.duplicatesFound },
           ]"
         />
@@ -222,7 +226,7 @@ watch(authenticated, (isAdmin) => {
         <KitEmptyState
           v-if="report.matches.length === 0"
           title="No duplicate pairs in the latest report."
-          :message="`Scanned ${report.imagesCompared?.toLocaleString() || '—'} images.`"
+          :message="`Scanned ${report.imagesCompared === null ? '—' : formatCount(report.imagesCompared)} images.`"
         >
           <template #icon><font-awesome-icon icon="fa-solid fa-circle-check" /></template>
         </KitEmptyState>

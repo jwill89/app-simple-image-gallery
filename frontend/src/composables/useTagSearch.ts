@@ -1,4 +1,4 @@
-import { computed, nextTick, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { useGalleryStore, type Tag } from '../stores/gallery'
 
 /** Matches offered at once; more come from typing more. */
@@ -37,10 +37,6 @@ export function useTagSearch(leaveOut: () => readonly number[]) {
     if (turn !== latest) {
       return
     }
-    // The list highlights its first option, which Enter picks, as it goes from empty to
-    // not, but not as one answer replaces another, so it is emptied in between.
-    found.value = []
-    await nextTick()
     found.value = matches
     failed.value = refused
     searching.value = false

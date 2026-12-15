@@ -9,6 +9,7 @@ import {
   KitTabs,
   KitTextField,
   confirm,
+  formatCount,
   useToast,
 } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage, getFieldError } from '../composables/useApi'
@@ -241,7 +242,7 @@ async function deleteList() {
   <div>
     <KitPageHeader
       :title="(favorites.isAccount && selected?.name) || 'Favorites'"
-      :description="held > 0 ? `${held.toLocaleString()} saved` : undefined"
+      :description="held > 0 ? `${formatCount(held)} saved` : undefined"
     >
       <template v-if="favorites.isAccount" #actions>
         <KitButton @click="openName('create')">

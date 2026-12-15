@@ -170,11 +170,6 @@ a {
   cursor: pointer;
 }
 
-/* A menu's links read as its other items do: the kit leaves them the page's link color. */
-a.kit-option-list__item:any-link {
-  color: inherit;
-}
-
 /* A link inside a sentence must stand out by more than its color, which sits
    too close to the text around it (WCAG 1.4.1). */
 p a:not(.kit-button) {
@@ -203,12 +198,6 @@ p a:not(.kit-button) {
   font-size: var(--t-sm);
   line-height: var(--lh-tight);
   overflow-wrap: anywhere;
-}
-
-/* On a phone the kit's table lays a cell out as a grid, which would stretch these across it. */
-.tag-chip,
-code {
-  justify-self: start;
 }
 
 .tag--rose {

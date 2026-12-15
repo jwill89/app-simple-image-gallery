@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
-import { useToast } from '@jwill89/shared-components-vue'
+import { formatCount, useToast } from '@jwill89/shared-components-vue'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
 import type { FavoriteList } from '../types'
@@ -129,7 +129,7 @@ export const useFavoritesStore = defineStore('favorites', () => {
       localIds.value = new Set()
       if (added > 0) {
         toast.success(
-          `Moved ${added.toLocaleString()} favorite${added === 1 ? '' : 's'} into your account`,
+          `Moved ${formatCount(added)} favorite${added === 1 ? '' : 's'} into your account`,
           'They were kept in this browser until you signed in.',
         )
         await reloadLists()

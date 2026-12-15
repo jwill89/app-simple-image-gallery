@@ -19,6 +19,7 @@ import {
   KitTooltip,
   confirm,
   copyText,
+  formatBytes,
   openLightbox,
   useToast,
 } from '@jwill89/shared-components-vue'
@@ -194,19 +195,7 @@ const formattedDuration = computed(() => {
 
 const formattedFileSize = computed(() => {
   const bytes = mediaItem.value?.fileSize ?? 0
-  if (!bytes || bytes <= 0) {
-    return ''
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`
-  }
-  if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`
-  }
-  if (bytes < 1024 * 1024 * 1024) {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  }
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
+  return bytes > 0 ? formatBytes(bytes) : ''
 })
 
 onMounted(load)

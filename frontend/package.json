@@ -31,7 +31,7 @@
     "@awesome.me/kit-4f2bd9b614": "^1.0.2",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/vue-fontawesome": "^3.3.3",
-    "@jwill89/shared-components-vue": "https://github.com/jwill89/shared-components-vue/releases/download/v0.23.1/jwill89-shared-components-vue-0.23.1.tgz",
+    "@jwill89/shared-components-vue": "https://github.com/jwill89/shared-components-vue/releases/download/v0.24.0/jwill89-shared-components-vue-0.24.0.tgz",
     "@simplewebauthn/browser": "^14.2.0",
     "pinia": "^4.1.0",
     "reka-ui": "2.12.0",
