@@ -442,7 +442,7 @@ router.afterEach((to) => {
   inset: 0 0 auto;
   z-index: 30;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-1);
+  background: var(--surface-0);
   font-size: var(--t-md);
 }
 
@@ -455,8 +455,9 @@ router.afterEach((to) => {
   box-shadow: var(--shadow-2);
 }
 
-/* Two bars, each with one job: the navigation bar's places and the reader's own controls,
-   then on the media listings the search bar. */
+/* Two bars, each with one job: the navigation bar's places and the reader's own controls, a
+   gray band over the page, then on the media listings the search bar, on the page's own
+   ground since it acts on the page. */
 .app-nav,
 .app-search-bar {
   display: flex;
@@ -465,8 +466,14 @@ router.afterEach((to) => {
   padding: var(--sp-1) var(--sp-2);
 }
 
+.app-nav {
+  --kit-control-border: var(--border-bar);
+
+  background: var(--surface-bar);
+}
+
 .app-search-bar {
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--border-strong);
 }
 
 .app-nav-places {
@@ -491,6 +498,12 @@ router.afterEach((to) => {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
+}
+
+/* On the band, the current place is a tab of the page's own color. */
+.app-nav-places .app-nav-place[aria-current='page'] {
+  --kit-button-fill: var(--surface-0);
+  --kit-button-hover: var(--surface-0);
 }
 
 .app-nav-panel {

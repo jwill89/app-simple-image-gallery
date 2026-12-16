@@ -47,6 +47,10 @@ const pageCount = ref(1)
 const selected = computed(
   () => favorites.lists.find((l) => l.listId === props.list) ?? favorites.defaultList,
 )
+
+/** The page's title: the list on screen, or Favorites. */
+const title = computed(() => (favorites.isAccount && selected.value?.name) || 'Favorites')
+
 const held = computed(() =>
   favorites.isAccount ? (selected.value?.mediaCount ?? 0) : favorites.count,
 )
@@ -140,6 +144,13 @@ async function loadLocal(): Promise<{ items: MediaItem[]; pageCount: number }> {
   // Drop favorites that no longer exist.
   favorites.prune(new Set(found.map((i) => i.mediaId)))
   return { items: found, pageCount: 1 }
+}
+
+/** Opens one item, its breadcrumb leading back to this page of this list. */
+function open(id: number) {
+  const here = router.currentRoute.value.fullPath
+  store.openedFrom = [{ label: title.value, to: here, icon: 'fa-solid fa-heart' }]
+  void router.push({ name: 'media-tags', params: { id } })
 }
 
 function goTo(listId: number | undefined, page: number) {
@@ -241,7 +252,7 @@ async function deleteList() {
 <template>
   <div>
     <KitPageHeader
-      :title="(favorites.isAccount && selected?.name) || 'Favorites'"
+      :title="title"
       :description="held > 0 ? `${formatCount(held)} saved` : undefined"
     >
       <template v-if="favorites.isAccount" #actions>
@@ -264,7 +275,12 @@ async function deleteList() {
       @update:model-value="goTo(Number($event), 1)"
     >
       <template v-for="tab in tabs" :key="tab.key" #[tab.key]>
-        <FavoriteItems v-bind="shown" @retry="load" @update:page="goTo(selected?.listId, $event)" />
+        <FavoriteItems
+          v-bind="shown"
+          @retry="load"
+          @update:page="goTo(selected?.listId, $event)"
+          @open="open"
+        />
       </template>
     </KitTabs>
 
@@ -277,7 +293,12 @@ async function deleteList() {
         >
         to keep them, in lists of your own, on any device.
       </p>
-      <FavoriteItems v-bind="shown" @retry="load" @update:page="goTo(selected?.listId, $event)" />
+      <FavoriteItems
+        v-bind="shown"
+        @retry="load"
+        @update:page="goTo(selected?.listId, $event)"
+        @open="open"
+      />
     </div>
 
     <KitDialog

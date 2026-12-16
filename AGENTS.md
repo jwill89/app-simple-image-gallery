@@ -535,7 +535,8 @@ Keep these invariants when editing auth or routes:
 - **State**: Pinia stores (`stores/`). `gallery` holds `knownTags`, `categories`, `totalMedia`,
   `blurThumbnails` (kept in `localStorage` through `storage.ts`, whose `readPreference` and
   `writePreference` never throw, so a browser with storage blocked still works), and `lastViewedItemIds` (used for prev/next
-  navigation on the media detail page). `auth` holds the signed-in `user` (`isAdmin`), asked of
+  navigation on the media detail page) with `openedFrom`, the trail back to the listing an item
+  was opened from, which its breadcrumbs draw. `auth` holds the signed-in `user` (`isAdmin`), asked of
   the server at start-up (`GET /auth/session`: the page can't read the session cookie);
   `account` its blocked tags and saved searches. `favorites` is the heart: this
   browser's ids in `localStorage` while signed out, the account's default list (and its other
@@ -551,9 +552,10 @@ Keep these invariants when editing auth or routes:
 - **Structure**: every page starts with the kit's skip link (`KitSkipLink`) to `<main id="main-content" tabindex="-1">`,
   and a navigation to another route moves focus to `main` (App.vue). The title is the page's
   `meta.title`, then `Gallery`. `AppNavbar` is fixed over every page, its height measured into
-  `--navbar-h`: the navigation bar (the places, then Blur, the theme and the account), and on
-  the media listings the search bar under it (the tag search, the saved searches, how many
-  items to show). The search's term `untagged`, the media with no tags, stands alone
+  `--navbar-h`: the navigation bar (the places, then Blur, the theme and the account), a gray
+  band (`--surface-bar`, its controls' edges `--border-bar`) with the current place a tab of
+  the page's color, and on the media listings the search bar under it, on the page's own
+  ground (the tag search, the saved searches, how many items to show). The search's term `untagged`, the media with no tags, stands alone
   (`TagTermSearch`'s `untagged`). On a phone the places open in a `KitDrawer`. The navbar marks the current
   page with `aria-current="page"`, underlined as well as lit.
 - **What a page shows depends on who is reading.** Signing in or out, and blocking a tag, call
@@ -644,7 +646,7 @@ Keep these invariants when editing auth or routes:
   silently fails to match. **Styles for portalled surfaces go in `style.css`.** Dialog is the
   exception: its parts do carry the scope id. The same goes for a class given to a kit component
   whose root is no one element of its own (`KitSelect`): wrap it in an element of the page's.
-- **Shared UI**: `KitPageHeader` on every page with a title (its `description` holds the count or the page's one line of explanation, `#actions` its buttons, and `crumbs` the page it sits under, only where that is a real page: Tags over its categories, import rules and implications, Media over a search), `StatRow`, `TagCategoryLegend`.
+- **Shared UI**: `KitPageHeader` on every page with a title (its `description` holds the count or the page's one line of explanation, `#actions` its buttons, and `crumbs` the page it sits under, only where that is a real page: Tags over its categories, import rules and implications, Media over a search; the media page, with no visible title, draws its crumbs with `KitBreadcrumbs`, leading back to where it was opened from), `StatRow`.
 - **Thumbnails**: derive from `fileName` by stripping the extension →
   `/media/thumbs/<base>.webp` (1x) and `/media/thumbs/<base>@2x.webp` (2x, used in `srcset`).
   `thumbnailUrl()` in `constants/thumbnails.ts` builds them; the cards, the prefetch and the
@@ -852,7 +854,8 @@ Keep these invariants when editing auth or routes:
   a CSP refusal, every third party a page loads must be named on the privacy page, a new
   account must keep a favorite across a reload, Enter in a tag picker must pick the first match of
   the latest answer, the search bar must show on the media listings alone, the phone's panel of
-  places must pass axe and close once one is chosen, and an admin must be able to upload a picture,
+  places must pass axe, close once one is chosen and leave focus on the new page, the media page's
+  crumbs must lead back to where it was opened from, and an admin must be able to upload a picture,
   settle a duplicate either way and change an account's role. The specs find elements
   by role and name, never by a CSS class, and so held unchanged through the move onto the component kit.
   They check a page with `axeFindings` (`e2e/fixtures.ts`), which waits for its transitions to

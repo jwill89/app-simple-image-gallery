@@ -1,7 +1,7 @@
 {
   "name": "frontend",
   "private": true,
-  "version": "8.3.0",
+  "version": "8.4.0",
   "type": "module",
   "engines": {
     "node": ">=26"
@@ -31,7 +31,7 @@
     "@awesome.me/kit-4f2bd9b614": "^1.0.2",
     "@fortawesome/fontawesome-svg-core": "^7.3.1",
     "@fortawesome/vue-fontawesome": "^3.3.3",
-    "@jwill89/shared-components-vue": "https://github.com/jwill89/shared-components-vue/releases/download/v0.26.0/jwill89-shared-components-vue-0.26.0.tgz",
+    "@jwill89/shared-components-vue": "https://github.com/jwill89/shared-components-vue/releases/download/v0.27.1/jwill89-shared-components-vue-0.27.1.tgz",
     "@simplewebauthn/browser": "^14.2.0",
     "pinia": "^4.1.0",
     "reka-ui": "2.12.0",

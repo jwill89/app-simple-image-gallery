@@ -4,11 +4,17 @@ import { useApi } from '../composables/useApi'
 import { endpoints } from '../api/endpoints'
 import { readPreference, writePreference } from '../storage'
 import { MAX_PAGE_SIZE } from '../constants/paging'
+import type { KitCrumb } from '@jwill89/shared-components-vue'
 import type { Tag, TagCategory, Count } from '../types'
 
 // Domain types are generated from the OpenAPI spec — re-export the ones used
 // across the app so they can be imported from this store too.
 export type { Tag, TagCategory, MediaItem } from '../types'
+
+/** A breadcrumb to a page, with the icon before its words. */
+export interface PlaceCrumb extends KitCrumb {
+  icon: string
+}
 
 /** The most tags one ?ids= or ?names= lookup asks for: a page of GET /tags. */
 const LOOKUP_BATCH = MAX_PAGE_SIZE
@@ -32,6 +38,10 @@ export const useGalleryStore = defineStore('gallery', () => {
   const error = ref<string | null>(null)
   const initialized = ref(false)
   const lastViewedItemIds = ref<number[]>([])
+  // The way back to the listing a media item was opened from, for the media page's
+  // breadcrumbs: the listing sets it as it opens one. Random and a shared link leave it be,
+  // and the media page then leads back to Media.
+  const openedFrom = ref<PlaceCrumb[]>([])
   // Bumped when the user explicitly asks for a fresh gallery (e.g. the Media
   // nav), so the kept-alive infinite-scroll view resets to the top instead of
   // restoring its previous scroll position.
@@ -192,6 +202,7 @@ export const useGalleryStore = defineStore('gallery', () => {
     loading,
     error,
     lastViewedItemIds,
+    openedFrom,
     galleryResetSeq,
     listingsVersion,
     listingsChanged,

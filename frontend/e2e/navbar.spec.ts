@@ -52,6 +52,8 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await panel.getByRole('link', { name: 'Tags' }).click()
       await expect(page.getByRole('heading', { name: 'Tags', exact: true })).toBeVisible()
       await expect(panel).toBeHidden()
+      // The new page has focus, not the Menu button the panel came from.
+      await expect(page.getByRole('main')).toBeFocused()
     })
   })
 }

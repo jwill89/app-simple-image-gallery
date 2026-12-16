@@ -15,6 +15,8 @@
   --kit-surface-sunken: var(--surface-2);
   --kit-text: var(--text-1);
   --kit-text-muted: var(--text-2); /* --text-3 is a hair under 7:1 on an alert's wash */
+  --kit-field-fill: var(--surface-1); /* text boxes, selects and the tag and term boxes */
+  --kit-highlight: var(--text-1); /* panel titles, disclosure headings, the sort arrow, progress */
 
   /* ── The accent is the text color: the chrome carries no hue ── */
   --kit-accent: var(--text-1);
@@ -27,9 +29,17 @@
 
   /* ── State ────────────────────────────────────────────── */
   --kit-danger: var(--danger);
+  --kit-danger-fill: var(--danger);
+  --kit-danger-fill-hover: var(--danger-hover);
   --kit-on-danger: var(--danger-fg);
   --kit-success: var(--success);
+  --kit-success-fill: var(--success);
+  --kit-success-fill-hover: var(--success-hover);
+  --kit-on-success: var(--success-fg);
   --kit-warning: var(--warning);
+  --kit-warning-fill: var(--warning);
+  --kit-warning-fill-hover: var(--warning-hover);
+  --kit-on-warning: var(--warning-fg);
   --kit-info: var(--info);
 
   /* ── Type ─────────────────────────────────────────────── */

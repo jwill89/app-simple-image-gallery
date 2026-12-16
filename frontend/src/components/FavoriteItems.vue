@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
 import {
   KitEmptyState,
   KitErrorState,
@@ -25,13 +24,9 @@ defineProps<{
 defineEmits<{
   retry: []
   'update:page': [page: number]
+  /** One of the items was chosen, to be opened. */
+  open: [mediaId: number]
 }>()
-
-const router = useRouter()
-
-function open(id: number) {
-  void router.push({ name: 'media-tags', params: { id } })
-}
 </script>
 
 <template>
@@ -50,7 +45,12 @@ function open(id: number) {
 
   <div v-else class="stack">
     <div class="media-grid">
-      <GalleryCard v-for="item in items" :key="item.mediaId" :item="item" @click="open" />
+      <GalleryCard
+        v-for="item in items"
+        :key="item.mediaId"
+        :item="item"
+        @click="$emit('open', $event)"
+      />
     </div>
     <KitPagination
       :page="page"

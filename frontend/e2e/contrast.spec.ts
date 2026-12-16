@@ -63,18 +63,10 @@ const pairs: Pair[] = [
   // The filled buttons and the current page's chip, at rest and hovered.
   { name: 'primary button', fg: v('surface-0'), on: [v('text-1')] },
   { name: 'primary button, hovered', fg: v('surface-0'), on: [v('text-2')] },
-  { name: 'danger button', fg: v('danger-fg'), on: [v('danger')] },
-  {
-    name: 'danger button, hovered',
-    fg: v('danger-fg'),
-    on: [`color-mix(in srgb, ${v('danger')} 85%, ${v('text-1')})`],
-  },
-  { name: 'warning button', fg: v('warning-fg'), on: [v('warning')] },
-  {
-    name: 'warning button, hovered',
-    fg: v('warning-fg'),
-    on: [`color-mix(in srgb, ${v('warning')} 85%, ${v('text-1')})`],
-  },
+  ...(['danger', 'success', 'warning'] as const).flatMap((state) => [
+    { name: `${state} button`, fg: v(`${state}-fg`), on: [v(state)] },
+    { name: `${state} button, hovered`, fg: v(`${state}-fg`), on: [v(`${state}-hover`)] },
+  ]),
 
   // State colors as text (help, outlined buttons, menu items, chips), and on their own
   // wash, which is also an alert's background under body text.
@@ -123,6 +115,27 @@ const pairs: Pair[] = [
   // Control edges and focus rings, against what is next to them.
   ...on(v('border-strong'), 'control edge', ['page', 'raised', 'field'], 'non-text'),
   ...on(v('focus'), 'focus ring', ['page', 'raised', 'field'], 'non-text'),
+
+  // The navigation bar's band: its words, at rest and under a hovered button's wash, and its
+  // controls' edges and focus ring. The current place is on the page's own color.
+  { name: 'body text on the navigation bar', fg: v('text-1'), on: [v('surface-bar')] },
+  {
+    name: 'body text on the navigation bar, hovered',
+    fg: v('text-1'),
+    on: [v('surface-bar'), `color-mix(in srgb, ${v('text-1')} 6%, transparent)`],
+  },
+  {
+    name: 'control edge on the navigation bar',
+    fg: v('border-bar'),
+    on: [v('surface-bar')],
+    kind: 'non-text',
+  },
+  {
+    name: 'focus ring on the navigation bar',
+    fg: v('focus'),
+    on: [v('surface-bar')],
+    kind: 'non-text',
+  },
 
   // The card's heart, on its chip over a white thumbnail (the chip's worst case).
   {

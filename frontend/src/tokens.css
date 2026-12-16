@@ -35,11 +35,13 @@
 
   /* ── Chrome: surfaces ─────────────────────────────────── */
   --surface-0: light-dark(#fff, #131417); /* page ground */
-  --surface-1: light-dark(#f6f7f8, #1a1c20); /* navbar, footer, raised panels */
+  --surface-1: light-dark(#f6f7f8, #1a1c20); /* footer, raised panels */
   --surface-2: light-dark(#eff0f2, #22252a); /* hover, inputs, quiet chips */
   --surface-3: light-dark(#e3e5e8, #2c3037); /* pressed / selected */
   --border: light-dark(#d8dade, #32363e); /* hairlines between regions */
   --border-strong: light-dark(#83888f, #6d727a); /* control edges: ≥3:1 on surface-0/1/2 */
+  --surface-bar: var(--surface-3); /* the navigation bar, a band set off from the page */
+  --border-bar: light-dark(#7c8188, #777c84); /* control edges on it: ≥3:1 on --surface-bar */
 
   /* ── Chrome: text ─────────────────────────────────────── */
   --text-1: light-dark(#16181c, #e6e8ea);
@@ -53,14 +55,19 @@
 
   /* ── Semantic: state only ─────────────────────────────────
      Each is a text color on the surfaces and a fill under its
-     `-fg`. The `-soft` wash sits behind an alert or a hover. */
+     `-fg`, mixed toward the text color as `-hover` under a
+     pointer. The `-soft` wash sits behind an alert or a hover. */
   --danger: light-dark(#7f271c, #f1b0a6);
   --danger-fg: light-dark(#fff, #1a0f0c);
+  --danger-hover: color-mix(in srgb, var(--danger) 85%, var(--text-1));
   --danger-soft: color-mix(in srgb, var(--danger) 12%, transparent);
   --success: light-dark(#145033, #77d5a5);
+  --success-fg: light-dark(#fff, #0f1a14);
+  --success-hover: color-mix(in srgb, var(--success) 85%, var(--text-1));
   --success-soft: color-mix(in srgb, var(--success) 12%, transparent);
   --warning: light-dark(#623f06, #e8bd69);
   --warning-fg: light-dark(#fff, #1a1305);
+  --warning-hover: color-mix(in srgb, var(--warning) 85%, var(--text-1));
   --warning-soft: color-mix(in srgb, var(--warning) 12%, transparent);
   --info: light-dark(#204a5e, #80cee6);
   --info-soft: color-mix(in srgb, var(--info) 12%, transparent);

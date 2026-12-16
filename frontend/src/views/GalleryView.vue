@@ -602,6 +602,14 @@ function onCardClick(id: number) {
     savedScrollY = window.scrollY
     restoreOnActivate = true
   }
+  // The media page's breadcrumbs lead back here: this page of this listing, under Media.
+  const here = { label: headerTitle.value, to: router.currentRoute.value.fullPath }
+  store.openedFrom = props.tags
+    ? [
+        ...crumbs.value.map((crumb) => ({ ...crumb, icon: 'fa-solid fa-images' })),
+        { ...here, icon: 'fa-solid fa-magnifying-glass' },
+      ]
+    : [{ ...here, icon: 'fa-solid fa-images' }]
   void router.push({
     name: 'media-tags',
     params: { id },

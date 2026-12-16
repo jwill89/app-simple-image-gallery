@@ -5,12 +5,18 @@ import { KitToastHost, dismissAllToasts } from '@jwill89/shared-components-vue'
 import type * as UseApiModule from '../composables/useApi'
 import { ApiError } from '../composables/useApi'
 import { useAuthStore } from '../stores/auth'
+import { useGalleryStore } from '../stores/gallery'
 import type { Tag } from '../types'
 import MediaTagsView from '../views/MediaTagsView.vue'
 
 // Taking tags off a media item, against a fake server that keeps each item's tags.
 
-const { get, patch, del } = vi.hoisted(() => ({ get: vi.fn(), patch: vi.fn(), del: vi.fn() }))
+const { get, patch, del, route } = vi.hoisted(() => ({
+  get: vi.fn(),
+  patch: vi.fn(),
+  del: vi.fn(),
+  route: { fullPath: '/', name: 'media-tags', params: {} },
+}))
 
 vi.mock('../composables/useApi', async (importOriginal) => {
   const actual = await importOriginal<typeof UseApiModule>()
@@ -22,7 +28,7 @@ vi.mock('../composables/useApi', async (importOriginal) => {
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }),
-  useRoute: () => ({ fullPath: '/', name: 'media-tags', params: {} }),
+  useRoute: () => route,
 }))
 
 const tag = (tagId: number, tagName: string): Tag => ({ tagId, tagName, categoryId: 1 })
@@ -40,11 +46,10 @@ async function openItem(mediaId: number) {
     global: {
       plugins: [pinia],
       stubs: {
-        RouterLink: { template: '<a><slot /></a>' },
+        RouterLink: { props: ['to'], template: '<a :data-to="JSON.stringify(to)"><slot /></a>' },
         FontAwesomeIcon: true,
         KitTooltip: { template: '<div><slot /></div>' },
         TagTermSearch: true,
-        TagCategoryLegend: true,
         KitMenu: true,
         KitDialog: true,
       },
@@ -74,6 +79,7 @@ beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
   useAuthStore().user = { id: 1, username: 'admin', isAdmin: true, createdAt: '' }
+  route.name = 'media-tags'
   held = { 10: [...ALL], 11: [tag(1, 'cat')] }
   get.mockReset()
   get.mockImplementation((url: string) => {
@@ -162,5 +168,42 @@ describe('MediaTagsView', () => {
     expect(toasts()[0]).toContain("Couldn't remove the tag")
     expect(toasts()[0]).toContain('The server is down.')
     expect(toasts()[0]).not.toContain('Undo')
+  })
+
+  describe('its breadcrumbs', () => {
+    const trail = () =>
+      page
+        .get('nav[aria-label="Breadcrumb"]')
+        .findAll('a')
+        .map((a) => [a.text(), a.attributes('data-to')])
+
+    it('lead back to the listing the item was opened from', async () => {
+      useGalleryStore().openedFrom = [
+        { label: 'Media', to: '/media/1/40', icon: 'fa-solid fa-images' },
+        { label: 'cat', to: '/media/2/40/with-tags/cat', icon: 'fa-solid fa-magnifying-glass' },
+      ]
+      await openItem(10)
+
+      expect(trail()).toEqual([
+        ['Media', '"/media/1/40"'],
+        ['cat', '"/media/2/40/with-tags/cat"'],
+      ])
+    })
+
+    it('lead to Media when the item was reached by a link', async () => {
+      await openItem(10)
+
+      expect(trail()).toEqual([['Media', '{"name":"media"}']])
+    })
+
+    it('lead to Media from Random, whatever was opened before', async () => {
+      useGalleryStore().openedFrom = [
+        { label: 'Favorites', to: '/favorites', icon: 'fa-solid fa-heart' },
+      ]
+      route.name = 'media-random'
+      await openItem(10)
+
+      expect(trail()).toEqual([['Media', '{"name":"media"}']])
+    })
   })
 })

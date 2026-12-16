@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import {
   KitAlert,
+  KitBreadcrumbs,
   KitButton,
   KitDescriptionItem,
   KitDescriptionList,
@@ -24,7 +25,7 @@ import {
   useToast,
 } from '@jwill89/shared-components-vue'
 import { useMediaTags } from '../composables/useMediaTags'
-import { useGalleryStore } from '../stores/gallery'
+import { useGalleryStore, type PlaceCrumb } from '../stores/gallery'
 import { useApi, getErrorMessage } from '../composables/useApi'
 import { useFavoritesStore } from '../stores/favorites'
 import { useAuthStore } from '../stores/auth'
@@ -34,7 +35,6 @@ import { takesArrows } from '../keys'
 import type { DanbooruFetchResult, Media, Tag } from '../types'
 import TagTermSearch from '../components/TagTermSearch.vue'
 import TagBadge from '../components/TagBadge.vue'
-import TagCategoryLegend from '../components/TagCategoryLegend.vue'
 
 const props = defineProps<{
   mediaId: number
@@ -257,6 +257,17 @@ async function load() {
 // `/random/media/...` route; in that mode we offer a "New Random Media" jump
 // instead of a Back button.
 const isRandomView = computed(() => route.name === 'media-random')
+
+/** The way back to the listing this item was opened from; from Random or a link, Media. */
+const crumbs = computed<PlaceCrumb[]>(() =>
+  !isRandomView.value && store.openedFrom.length > 0
+    ? store.openedFrom
+    : [{ label: 'Media', to: { name: 'media' }, icon: 'fa-solid fa-images' }],
+)
+
+function crumbIcon(index: number): string {
+  return crumbs.value[index]?.icon ?? 'fa-solid fa-images'
+}
 
 function backToGallery() {
   router.back()
@@ -559,6 +570,9 @@ function onTouchEnd(e: TouchEvent) {
 
 <template>
   <div>
+    <KitBreadcrumbs :crumbs="crumbs">
+      <template #crumb-icon="{ index }"><font-awesome-icon :icon="crumbIcon(index)" /></template>
+    </KitBreadcrumbs>
     <h1 class="visually-hidden">{{ mediaAltText }}</h1>
     <KitLoadingState v-if="loading && !mediaItem" class="page-loading" />
     <div v-else-if="loadError !== null && !mediaItem" class="stack">
@@ -735,26 +749,18 @@ function onTouchEnd(e: TouchEvent) {
           </KitDescriptionItem>
         </KitDescriptionList>
 
-        <div class="stack stack-tight">
-          <KitFormField
-            v-slot="field"
-            label="Add tags"
-            hint="As many as you like."
-            :error="addError"
+        <KitFormField v-slot="field" label="Add tags" hint="As many as you like." :error="addError">
+          <TagTermSearch
+            v-model="selectedTagNames"
+            v-bind="field"
+            :leave-out="appliedTagIds"
+            placeholder="Search tags to add..."
+            button-text="Add"
+            @submit="onAddTags"
           >
-            <TagTermSearch
-              v-model="selectedTagNames"
-              v-bind="field"
-              :leave-out="appliedTagIds"
-              placeholder="Search tags to add..."
-              button-text="Add"
-              @submit="onAddTags"
-            >
-              <template #button-icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
-            </TagTermSearch>
-          </KitFormField>
-          <TagCategoryLegend />
-        </div>
+            <template #button-icon><font-awesome-icon icon="fa-solid fa-plus" /></template>
+          </TagTermSearch>
+        </KitFormField>
 
         <section class="stack" aria-labelledby="current-tags">
           <h2 id="current-tags" class="section-title">Current Tags</h2>

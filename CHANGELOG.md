@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.4.0] - 2026-12-15
+
+### Added
+
+- The media page has breadcrumbs again, one line over the picture, leading back to where it was opened from: Media, Media and the search, or Favorites. Reached from Random or a shared link, they lead to Media.
+
+### Changed
+
+- The navigation bar is a gray band, and the page on screen is a tab in the page's own color, so the navigation and the search bar under it read apart: the search bar sits on the page's own background, since it acts on the page. The buttons in the band have darker outlines, to stand out from its gray as clearly as elsewhere.
+- The arrows that sort the Tags and Users tables are drawn in the text color, where they were a lighter gray: the component kit, now 0.27.1, draws them in its highlight color, which here is the text's.
+- A trail of breadcrumbs ends at its last crumb, with no slash after it: over a media search, "Media" where it was "Media /", and over Tag Categories, Danbooru Import Rules and a tag's own page, "Tags".
+
+### Removed
+
+- The media page's "What the tag colors mean" panel. Its tags are listed under their categories' names, which say what the colors did.
+
+### Fixed
+
+- Choosing a place from the phone's menu panel puts focus on the new page, as reaching a page any other way does, where it went back to the Menu button.
+
 ## [8.3.0] - 2026-12-15
 
 ### Changed
@@ -467,7 +487,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.3.0...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.4.0...HEAD
+[8.4.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.3.0...v8.4.0
 [8.3.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.2.0...v8.3.0
 [8.2.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.1.0...v8.2.0
 [8.1.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.0.1...v8.1.0
