@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.5.0] - 2026-12-18
+
 ### Changed
 
 - Anyone may still tag, 300 times an hour and 1,000 a day for one visitor, and at most 50 tags at a time. An admin's tagging isn't counted.
@@ -500,7 +502,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.4.0...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.0...HEAD
+[8.5.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.4.0...v8.5.0
 [8.4.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.3.0...v8.4.0
 [8.3.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.2.0...v8.3.0
 [8.2.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.1.0...v8.2.0
