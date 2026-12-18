@@ -57,6 +57,29 @@ test('logging out removes the session\'s row, and signing in moves it to a new i
     expect(DB::table('sessions')->where('id', hash('sha256', $signedIn))->exists())->toBeFalse();
 });
 
+test('a visitor who isn\'t signed in leaves no row behind', function (): void {
+    $browser = new TestBrowser();
+    $browser->send('GET', '/api/auth/session')->assertExactJson(['user' => null]);
+    $browser->send('GET', '/api/version')->assertOk();
+    new TestBrowser()->send('GET', '/api/tags')->assertOk();
+
+    expect(DB::table('sessions')->count())->toBe(0);
+});
+
+test('a passkey\'s challenge is kept, and its row emptied once it is answered', function (): void {
+    $browser = new TestBrowser();
+    $browser->send('POST', '/api/auth/passkey/options')->assertOk();
+    $before = DB::table('sessions')->sole()->payload;
+
+    // No such passkey, but the challenge is spent either way.
+    $browser->send('POST', '/api/auth/passkey', ['credential' => ['id' => 'x', 'rawId' => 'x', 'type' => 'public-key', 'response' => ['clientDataJSON' => 'x', 'authenticatorData' => 'x', 'signature' => 'x']]]);
+
+    expect(DB::table('sessions')->sole()->payload)->not->toBe($before);
+    $browser->send('POST', '/api/auth/passkey', ['credential' => ['id' => 'x', 'rawId' => 'x', 'type' => 'public-key', 'response' => ['clientDataJSON' => 'x', 'authenticatorData' => 'x', 'signature' => 'x']]])
+        ->assertStatus(422)
+        ->assertJsonPath('type', problemType('PasskeyExpired'));
+});
+
 test('a cookie naming a session that is not in the table is a stranger', function (): void {
     $browser = sessionBrowser();
     DB::table('sessions')->delete();

@@ -29,6 +29,11 @@ use Laravel\Passkeys\Passkeys;
 
 class AppServiceProvider extends ServiceProvider
 {
+    /** How many times one visitor may tag: each takes one tag off a picture, or adds a few. */
+    public const int TAG_CHANGES_AN_HOUR = 300;
+
+    public const int TAG_CHANGES_A_DAY = 1000;
+
     public function register(): void
     {
         // Passkeys go through PasskeyController, under /api with the rest; the
@@ -85,17 +90,43 @@ class AppServiceProvider extends ServiceProvider
 
         // Every /api route: 120 requests a minute per visitor (an IPv4 address, or an
         // IPv6 /64: ClientAddress). A 429 says when to retry in Retry-After.
-        RateLimiter::for('api', static fn(Request $request): Limit => Limit::perMinute(120)
-            ->by(ClientAddress::key($request))
-            ->response(static fn(Request $request, array $headers) => ApiException::response(
-                'RateLimitExceeded',
-                429,
-                'Too many requests. Please wait a moment and try again.',
-                $headers,
-            )));
+        RateLimiter::for('api', static fn(Request $request): Limit => self::limited(
+            Limit::perMinute(120)->by(ClientAddress::key($request)),
+            'Too many requests. Please wait a moment and try again.',
+        ));
+
+        // Anyone may tag, so one visitor could strip the tags from every picture:
+        // this many changes keeps that slow enough to notice and undo, and is more
+        // than tagging by hand comes to. An admin's aren't counted.
+        RateLimiter::for('tagging', static function (Request $request): array|Limit {
+            $user = $request->user();
+            if ($user instanceof User && $user->is_admin) {
+                return Limit::none();
+            }
+            $visitor = ClientAddress::key($request);
+            $message = "You've changed a lot of tags. Please come back to it later.";
+
+            return [
+                self::limited(Limit::perHour(self::TAG_CHANGES_AN_HOUR)->by("hour:{$visitor}"), $message),
+                self::limited(Limit::perDay(self::TAG_CHANGES_A_DAY)->by("day:{$visitor}"), $message),
+            ];
+        });
+
+        // Each challenge is kept in a session, so a row of the database, until it
+        // is answered or a day has passed.
+        RateLimiter::for('passkey-options', static fn(Request $request): Limit => self::limited(
+            Limit::perMinutes(5, 30)->by(ClientAddress::key($request)),
+            'Too many sign-in attempts. Please wait a few minutes and try again.',
+        ));
 
         // Queued Danbooru imports (ImportDanbooruTags): about one every two
         // seconds, so a bulk import can't hammer Danbooru.
         RateLimiter::for('danbooru', static fn(): Limit => Limit::perMinute(30));
+    }
+
+    /** A limit whose refusal is the API's 429, saying when to retry in Retry-After. */
+    private static function limited(Limit $limit, string $message): Limit
+    {
+        return $limit->response(static fn(Request $request, array $headers) => ApiException::response('RateLimitExceeded', 429, $message, $headers));
     }
 }

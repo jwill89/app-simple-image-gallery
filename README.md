@@ -254,7 +254,8 @@ Do **not** edit a migration that has already run in production — add a new one
   it signs in with its password.
 - Login is rate-limited (10 attempts / 5 minutes per visitor, passkey sign-ins included), and
   sign-up (5 accounts an hour per visitor), on top of the global request limiter (120 a minute per
-  visitor). A visitor is an IPv4 address, or an IPv6 client's /64. Behind Cloudflare, the address
+  visitor). Anyone may tag, 300 times an hour and 1,000 a day per visitor; an admin's tagging isn't
+  counted. A visitor is an IPv4 address, or an IPv6 client's /64. Behind Cloudflare, the address
   is the visitor's: only Cloudflare's own addresses are trusted to say who it is.
 - Serve only `backend/public/`; the `.env`, the code and the data sit outside it.
 - `backend/.env` and the database are gitignored and must never be committed.

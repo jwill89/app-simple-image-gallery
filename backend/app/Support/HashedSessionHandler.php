@@ -18,9 +18,18 @@ use SessionHandlerInterface;
  * It wraps Laravel's database handler instead of extending it: that handler's
  * write() calls its own read(), which an override would hash a second time.
  */
-final readonly class HashedSessionHandler implements ExistenceAwareInterface, SessionHandlerInterface
+final class HashedSessionHandler implements ExistenceAwareInterface, SessionHandlerInterface
 {
-    public function __construct(private DatabaseSessionHandler $inner) {}
+    /** Whether the session last read or written has a row. */
+    private bool $stored = false;
+
+    public function __construct(private readonly DatabaseSessionHandler $inner) {}
+
+    /** Whether the request's session is in the table already (Http\Middleware\StartSession). */
+    public function isStored(): bool
+    {
+        return $this->stored;
+    }
 
     /** What the table's id column holds for a session id. */
     public static function key(string $sessionId): string
@@ -43,13 +52,18 @@ final readonly class HashedSessionHandler implements ExistenceAwareInterface, Se
     #[Override]
     public function read(string $id): string|false
     {
-        return $this->inner->read(self::key($id));
+        $data = $this->inner->read(self::key($id));
+        $this->stored = $data !== '' && $data !== false;
+
+        return $data;
     }
 
     #[Override]
     public function write(string $id, string $data): bool
     {
-        return $this->inner->write(self::key($id), $data);
+        $this->stored = $this->inner->write(self::key($id), $data);
+
+        return $this->stored;
     }
 
     #[Override]
@@ -68,6 +82,7 @@ final readonly class HashedSessionHandler implements ExistenceAwareInterface, Se
     public function setExists($value): static
     {
         $this->inner->setExists($value);
+        $this->stored = $value;
 
         return $this;
     }

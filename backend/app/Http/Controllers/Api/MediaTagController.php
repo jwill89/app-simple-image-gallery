@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\TagResource;
 use App\Models\Media;
 use App\Models\Tag;
+use App\Models\User;
 use App\Services\Danbooru\DanbooruTagger;
 use App\Support\CacheGroup;
 use App\Support\ResponseCache;
@@ -29,6 +30,9 @@ final class MediaTagController extends Controller
 {
     /** The most items one GET /media/tag-imports asks about. */
     private const int MAX_IMPORT_IDS = 200;
+
+    /** The most tags one PATCH /media/{mediaId}/tags adds. */
+    public const int MAX_TAGS = 50;
 
     public function __construct(private readonly ResponseCache $cache) {}
 
@@ -54,7 +58,7 @@ final class MediaTagController extends Controller
     /**
      * PATCH /media/{mediaId}/tags — Apply tags to a media item (implications
      * resolved). Body: { tagIds: int[] }. Returns the item's updated tag list.
-     * Public (anyone may tag).
+     * Public (anyone may tag, 300 times an hour and 1,000 a day).
      */
     #[OAS\Operation\Patch(
         path: '/media/{mediaId}/tags',
@@ -66,14 +70,19 @@ final class MediaTagController extends Controller
         responses: [
             new OAS\Response(response: 200, description: 'Updated tag list', content: new OAS\MediaType\Json(type: 'array', items: new OAS\Schema\Items(ref: '#/components/schemas/Tag'))),
             new OAS\Response(response: 404, description: 'MediaNotFound', content: new ProblemJson()),
-            new OAS\Response(response: 422, description: 'InvalidTagList, TagNotFound (an id with no tag)', content: new ProblemJson()),
+            new OAS\Response(response: 422, description: 'InvalidTagList (not 1 to 50 tags), TagNotFound (an id with no tag)', content: new ProblemJson()),
         ],
     )]
     public function store(Request $request, Media $media): AnonymousResourceCollection
     {
+        $given = (array) $request->input('tagIds', []);
+        if (count($given) > self::MAX_TAGS) {
+            throw self::invalid('InvalidTagList', 'Add at most ' . self::MAX_TAGS . ' tags at a time.');
+        }
+
         // A single id is taken as a list of one; ids that aren't positive numbers are dropped.
         $tagIds = array_values(array_unique(array_filter(
-            array_map(intval(...), (array) $request->input('tagIds', [])),
+            array_map(intval(...), $given),
             static fn(int $id): bool => $id > 0,
         )));
         if ($tagIds === []) {
@@ -95,7 +104,8 @@ final class MediaTagController extends Controller
 
     /**
      * DELETE /media/{mediaId}/tags/{tagId} — Remove a tag from a media item.
-     * Returns the item's updated tag list. Public (anyone may tag).
+     * Returns the item's updated tag list. Public (anyone may tag, 300 times an
+     * hour and 1,000 a day, adding included).
      */
     #[OAS\Operation\Delete(
         path: '/media/{mediaId}/tags/{tagId}',
@@ -181,7 +191,8 @@ final class MediaTagController extends Controller
 
     /**
      * GET /media/tag-imports?ids=1,2,3 — Where each item's queued Danbooru
-     * import stands (an upload's, or the commands'), for up to 200 items.
+     * import stands (an upload's, or the commands'), for up to 200 items. Only an
+     * admin is told why one failed.
      */
     #[OAS\Operation\Get(
         path: '/media/tag-imports',
@@ -206,7 +217,13 @@ final class MediaTagController extends Controller
             throw new ApiException('InvalidInput', 422, $message, [], [['message' => $message, 'location' => 'query.ids']]);
         }
 
-        return new JsonResponse($imports->statuses($ids));
+        $user = $request->user();
+        $statuses = $imports->statuses($ids);
+        if (!$user instanceof User || !$user->is_admin) {
+            $statuses = array_map(static fn(array $status): array => [...$status, 'error' => $status['error'] === null ? null : 'The tags could not be imported.'], $statuses);
+        }
+
+        return new JsonResponse($statuses);
     }
 
     private static function invalid(string $code, string $message): ApiException

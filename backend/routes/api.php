@@ -26,7 +26,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 |
 | The api group keeps the session (bootstrap/app.php) and adds the
-| 120-a-minute rate limiter.
+| 120-a-minute rate limiter. Tagging and a passkey sign-in's challenge have
+| tighter ones of their own (AppServiceProvider).
 |
 | A path id is digits and names a record that exists, or the request is a 404
 | (AppServiceProvider binds each {…Id} to its model). A trailing slash is
@@ -68,15 +69,17 @@ Route::get('/auth/config', [AuthController::class, 'config']);
 Route::get('/auth/session', [AuthController::class, 'session']);
 Route::post('/auth/register', [AuthController::class, 'register']);
 Route::post('/auth/login', [AuthController::class, 'login']);
-Route::post('/auth/passkey/options', [PasskeyController::class, 'signInOptions']);
+Route::post('/auth/passkey/options', [PasskeyController::class, 'signInOptions'])->middleware('throttle:passkey-options');
 Route::post('/auth/passkey', [PasskeyController::class, 'signIn']);
 
 // A read that is a POST only to carry a long list of ids.
 Route::post('/media/by-ids', [MediaController::class, 'byIds']);
 
-// Anyone may tag.
-Route::patch('/media/{mediaId}/tags', [MediaTagController::class, 'store']);
-Route::delete('/media/{mediaId}/tags/{tagId}', [MediaTagController::class, 'destroy']);
+// Anyone may tag, so many changes an hour and a day.
+Route::middleware('throttle:tagging')->group(static function (): void {
+    Route::patch('/media/{mediaId}/tags', [MediaTagController::class, 'store']);
+    Route::delete('/media/{mediaId}/tags/{tagId}', [MediaTagController::class, 'destroy']);
+});
 
 // An account's own things: any signed-in account.
 Route::middleware('auth')->group(static function (): void {

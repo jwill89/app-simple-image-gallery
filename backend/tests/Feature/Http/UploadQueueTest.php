@@ -9,6 +9,7 @@ use App\Services\Danbooru\DanbooruTagger;
 use App\Services\Media\MediaDerivative;
 use App\Support\TagImports;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -115,9 +116,25 @@ test('tag-imports reports a failed lookup with its reason', function (): void {
 
     new ImportDanbooruTags(Media::query()->findOrFail(2))->handle(app(DanbooruTagger::class), app(TagImports::class));
 
-    $status = getJson('/api/media/tag-imports?ids=2')->assertOk()->json('0');
+    $status = asAdmin()->getJson('/api/media/tag-imports?ids=2')->assertOk()->json('0');
     expect($status)->toMatchArray(['mediaId' => 2, 'status' => 'failed', 'tagsApplied' => 0])
         ->and($status['error'])->toContain('Cloudflare Ray ID abc123-EWR');
+
+    // Why is an admin's to know: the reasons name the server's settings.
+    foreach ([signedOut(), asAccount()] as $visitor) {
+        $visitor->getJson('/api/media/tag-imports?ids=2')->assertOk()
+            ->assertJsonPath('0.status', 'failed')
+            ->assertJsonPath('0.error', 'The tags could not be imported.');
+    }
+});
+
+test('tag-imports keeps an exception\'s own words to the log', function (): void {
+    $job = new ImportDanbooruTags(Media::query()->findOrFail(2));
+
+    $job->failed(new RuntimeException('SQLSTATE[HY000]: /var/www/private/gallery.sqlite'));
+    expect(app(TagImports::class)->statuses([2])[0]['error'])->toBe("The tag import failed on the server. The server's log says why.");
+    $job->failed(new MaxAttemptsExceededException('App\\Jobs\\ImportDanbooruTags has been attempted too many times.'));
+    expect(app(TagImports::class)->statuses([2])[0]['error'])->toBe('The tag import ran out of retries.');
 });
 
 test('tag-imports needs ids', function (): void {

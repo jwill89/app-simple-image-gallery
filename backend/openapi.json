@@ -3,7 +3,7 @@
     "info": {
         "title": "Gallery API",
         "description": "HTTP API for the self-hosted media gallery, served under the `/api` base\npath. Bodies are JSON (an upload is `multipart/form-data`), and every JSON\nfield and query parameter is camelCase.\n\n**Conventions**\n- Reads return `200` with the resource or collection. A paged list takes\n  `limit` (at most 100) and `offset` and sends its size in `X-Total-Count`;\n  `GET /media` also pages by `cursor`, from the `nextCursor` each page carries.\n- Creates return `201` with the created resource.\n- Updates are `PATCH` and change only the fields sent; they return `200`\n  with the updated resource. A `PUT` with no body adds something to a set\n  (a list item, a blocked tag).\n- Deletes return `204` with no body.\n- Non-CRUD actions (login, migrate, scan, bulk operations) are `POST`\n  verbs that return `200` with a small result object.\n- A trailing slash is ignored: `/api/tags/` is `/api/tags`.\n- Timestamps are RFC 3339 in UTC, to the second (`2026-11-07T09:18:09Z`).\n- Errors are RFC 9457 problem details (`application/problem+json`):\n  `{ \"type\", \"title\", \"status\", \"detail\" }`, where `type` is a tag URI\n  ending in a stable PascalCase name to branch on\n  (`tag:gallery.mathdad.me,2026:MediaNotFound`) and `detail` is for\n  display. A failed validation is `422` and adds `errors`, one\n  `{ \"message\", \"location\" }` per broken field (`body.tagName`,\n  `query.limit`). Malformed JSON is `400`; a rate limit is `429` with\n  `Retry-After`.\n\n**Auth** — a session cookie, set by `POST /auth/login`, `POST /auth/register`\nor `POST /auth/passkey`, which the browser sends with every request. It is\nHttpOnly, so the page's scripts never see it; `GET /auth/session` says who\nit signs in. Writes are refused (`403 ForbiddenOrigin`) unless the browser\nmarks them same-origin (`Sec-Fetch-Site`) and they come from an allowed\norigin. Reads are public; a write needs a signed-in account (or an admin),\nexcept a small public allowlist (media tagging and the batched\n`POST /media/by-ids` read).",
-        "version": "8.0.0"
+        "version": "8.1.0"
     },
     "servers": [
         {
@@ -3170,7 +3170,7 @@
                     "Media"
                 ],
                 "summary": "Add tags to a media item",
-                "description": "PATCH /media/{mediaId}/tags — Apply tags to a media item (implications\nresolved). Body: { tagIds: int[] }. Returns the item's updated tag list.\nPublic (anyone may tag).",
+                "description": "PATCH /media/{mediaId}/tags — Apply tags to a media item (implications\nresolved). Body: { tagIds: int[] }. Returns the item's updated tag list.\nPublic (anyone may tag, 300 times an hour and 1,000 a day).",
                 "operationId": "addMediaTags",
                 "parameters": [
                     {
@@ -3237,7 +3237,7 @@
                         }
                     },
                     "422": {
-                        "description": "InvalidTagList, TagNotFound (an id with no tag)",
+                        "description": "InvalidTagList (not 1 to 50 tags), TagNotFound (an id with no tag)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3273,7 +3273,7 @@
                     "Media"
                 ],
                 "summary": "Remove a tag from a media item",
-                "description": "DELETE /media/{mediaId}/tags/{tagId} — Remove a tag from a media item.\nReturns the item's updated tag list. Public (anyone may tag).",
+                "description": "DELETE /media/{mediaId}/tags/{tagId} — Remove a tag from a media item.\nReturns the item's updated tag list. Public (anyone may tag, 300 times an\nhour and 1,000 a day, adding included).",
                 "operationId": "removeMediaTag",
                 "parameters": [
                     {
@@ -3471,7 +3471,7 @@
                     "Media"
                 ],
                 "summary": "Where media items' queued Danbooru imports stand",
-                "description": "GET /media/tag-imports?ids=1,2,3 — Where each item's queued Danbooru\nimport stands (an upload's, or the commands'), for up to 200 items.",
+                "description": "GET /media/tag-imports?ids=1,2,3 — Where each item's queued Danbooru\nimport stands (an upload's, or the commands'), for up to 200 items. Only an\nadmin is told why one failed.",
                 "operationId": "listTagImportStatuses",
                 "parameters": [
                     {
@@ -6365,7 +6365,8 @@
                         "items": {
                             "type": "integer"
                         },
-                        "minItems": 1
+                        "minItems": 1,
+                        "maxItems": 50
                     }
                 },
                 "required": [
@@ -7229,7 +7230,7 @@
                             "string",
                             "null"
                         ],
-                        "description": "Why it failed (failed only): blocked, refused, unreachable, …."
+                        "description": "Why it failed (failed only): blocked, refused, unreachable, …. Only an admin is told which."
                     }
                 },
                 "required": [

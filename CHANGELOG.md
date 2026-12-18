@@ -6,8 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Anyone may still tag, 300 times an hour and 1,000 a day for one visitor, and at most 50 tags at a time. An admin's tagging isn't counted.
+- The API (8.1.0) refuses more than 50 tags in one request, and tells only an admin why a Danbooru import failed.
+
 ### Security
 
+- One visitor could take the tags off every picture in the gallery, as fast as the site would answer.
+- A visitor who isn't signed in no longer leaves a session in the database with each request, and expired cache entries are deleted every ten minutes, so repeated requests can't fill the disk.
+- A failed tag import no longer shows the server's own error text to whoever asks.
 - A deploy installs the PHP packages without running any package's own code, plugins included.
 - The cached configuration, which holds the app's secrets, can be read only by the site's own accounts.
 

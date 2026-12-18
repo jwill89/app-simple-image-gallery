@@ -79,5 +79,5 @@ final class OpenApiSpec
      * `apiVersion`. It moves only when the API surface changes, never with
      * an application release.
      */
-    public const string API_VERSION = '8.0.0';
+    public const string API_VERSION = '8.1.0';
 }

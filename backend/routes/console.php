@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Console\Commands\IngestMedia;
+use App\Console\Commands\SweepCache;
 use Illuminate\Support\Facades\Schedule;
 
 /*
@@ -18,3 +19,6 @@ use Illuminate\Support\Facades\Schedule;
 // The files dropped into the media folder during the day. A run that takes
 // past the next midnight isn't started twice.
 Schedule::command(IngestMedia::class)->dailyAt('00:00')->withoutOverlapping();
+
+// The cache's entries live a minute or so, and only this takes them off the disk.
+Schedule::command(SweepCache::class)->everyTenMinutes()->withoutOverlapping();

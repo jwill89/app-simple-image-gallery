@@ -11,7 +11,6 @@ use Illuminate\Support\Facades\Process;
 use Tests\Support\ContractFixture;
 use Tests\Support\ContractFixtureSeeder;
 
-use function Pest\Laravel\getJson;
 use function Pest\Laravel\seed;
 
 // Danbooru's firewall (Cloudflare) refusing the server, which the recordings
@@ -122,7 +121,7 @@ test('an upload while blocked still adds the file, and its lookup reports why it
             ->assertJsonPath('totalUploaded', 1)
             ->assertJsonPath('results.0.status', 'success')
             ->assertJsonPath('results.0.tagsStatus', 'queued');
-        $status = getJson('/api/media/tag-imports?ids=' . $response->json('results.0.id'))->json('0');
+        $status = asAdmin()->getJson('/api/media/tag-imports?ids=' . $response->json('results.0.id'))->json('0');
         expect($status['status'])->toBe('failed')
             ->and($status['error'])->toContain('Cloudflare Ray ID ' . BLOCK_RAY);
     } finally {

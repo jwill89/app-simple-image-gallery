@@ -105,7 +105,7 @@ const GALLERY_VARIABLES = [
 it('reads every gallery variable in .env.example', function (): void {
     expect(galleryConfig(GALLERY_VARIABLES))->toBe([
         'version' => frontendVersion(),
-        'api_version' => '8.0.0',
+        'api_version' => '8.1.0',
         'allow_signup' => false,
         'turnstile' => ['site_key' => 'site-key', 'secret' => 'secret-key'],
         'url' => 'https://gallery.test',

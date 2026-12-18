@@ -13,6 +13,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Queue\Attributes\MaxExceptions;
+use Illuminate\Queue\MaxAttemptsExceededException;
 use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -73,9 +74,14 @@ final class ImportDanbooruTags implements ShouldQueue
         ]);
     }
 
-    /** Given up on (three exceptions, or a day of retries): say so to whoever asks. */
+    /**
+     * Given up on (three exceptions, or a day of retries): say so to whoever asks.
+     * The exception's own words stay in the log, where the queue put them.
+     */
     public function failed(?Throwable $e): void
     {
-        app(TagImports::class)->failed($this->media, 'The tag import failed on the server: ' . ($e?->getMessage() ?? 'it ran out of retries.'));
+        app(TagImports::class)->failed($this->media, $e === null || $e instanceof MaxAttemptsExceededException
+            ? 'The tag import ran out of retries.'
+            : 'The tag import failed on the server. The server\'s log says why.');
     }
 }

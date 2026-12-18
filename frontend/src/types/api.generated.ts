@@ -642,7 +642,7 @@ export interface paths {
          * Add tags to a media item
          * @description PATCH /media/{mediaId}/tags — Apply tags to a media item (implications
          *     resolved). Body: { tagIds: int[] }. Returns the item's updated tag list.
-         *     Public (anyone may tag).
+         *     Public (anyone may tag, 300 times an hour and 1,000 a day).
          */
         patch: operations["addMediaTags"];
         trace?: never;
@@ -660,7 +660,8 @@ export interface paths {
         /**
          * Remove a tag from a media item
          * @description DELETE /media/{mediaId}/tags/{tagId} — Remove a tag from a media item.
-         *     Returns the item's updated tag list. Public (anyone may tag).
+         *     Returns the item's updated tag list. Public (anyone may tag, 300 times an
+         *     hour and 1,000 a day, adding included).
          */
         delete: operations["removeMediaTag"];
         options?: never;
@@ -700,7 +701,8 @@ export interface paths {
         /**
          * Where media items' queued Danbooru imports stand
          * @description GET /media/tag-imports?ids=1,2,3 — Where each item's queued Danbooru
-         *     import stands (an upload's, or the commands'), for up to 200 items.
+         *     import stands (an upload's, or the commands'), for up to 200 items. Only an
+         *     admin is told why one failed.
          */
         get: operations["listTagImportStatuses"];
         put?: never;
@@ -1567,7 +1569,7 @@ export interface components {
             status: "queued" | "applied" | "not_found" | "failed" | "none";
             /** @description Tags applied (applied only; otherwise 0). */
             tagsApplied: number;
-            /** @description Why it failed (failed only): blocked, refused, unreachable, …. */
+            /** @description Why it failed (failed only): blocked, refused, unreachable, …. Only an admin is told which. */
             error: string | null;
         };
         /** @description One uploaded file's outcome. */
@@ -4106,7 +4108,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description InvalidTagList, TagNotFound (an id with no tag) */
+            /** @description InvalidTagList (not 1 to 50 tags), TagNotFound (an id with no tag) */
             422: {
                 headers: {
                     [name: string]: unknown;

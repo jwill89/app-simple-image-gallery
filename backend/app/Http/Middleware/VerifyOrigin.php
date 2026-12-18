@@ -8,6 +8,7 @@ use App\Exceptions\ApiException;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -38,7 +39,8 @@ final class VerifyOrigin
         };
 
         if ($claimed === null || !in_array($claimed, config()->array('gallery.allowed_origins'), true)) {
-            Log::info('CSRF rejected', ['origin' => $origin, 'referer' => $referer]);
+            // Cut short: these are the sender's own words, as long as it likes.
+            Log::info('CSRF rejected', ['origin' => Str::limit($origin, 200), 'referer' => Str::limit($referer, 200)]);
 
             return ApiException::response('ForbiddenOrigin', 403, 'The request origin is not allowed.');
         }

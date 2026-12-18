@@ -81,7 +81,7 @@ SaaS. Key features:
 │   │   │   ├── Media/                 # MediaIngest, MediaMetadata, Thumbnailer (ffmpeg)
 │   │   │   └── Fingerprinter.php      # The perceptual hash (pHash on GD)
 │   │   ├── Jobs/                      # ProcessNewMedia, ImportDanbooruTags, RebuildFromFile
-│   │   ├── Console/Commands/          # gallery:ingest, gallery:import-tags, gallery:regenerate, gallery:dupes
+│   │   ├── Console/Commands/          # gallery:ingest, gallery:import-tags, gallery:regenerate, gallery:dupes, …
 │   │   ├── Support/                   # ResponseCache + CacheGroup (cached reads), Login (signing a session in and out),
 │   │   │                              #   HashedSessionHandler (sessions stored under the hash of their id),
 │   │   │                              #   ClientAddress (what a limit counts a visitor by), Viewer (who reads a
@@ -276,7 +276,9 @@ php artisan gallery:dupes --tune --max-distance=8 --max-region-diff=off  # calib
 - **The schedule** (`routes/console.php`) runs `gallery:ingest` at midnight, in
   `GALLERY_SCHEDULE_TIMEZONE` (UTC on the droplet). `/etc/cron.d/gallery-scheduler`
   (`deploy/gallery-scheduler.cron`) runs `php artisan schedule:run` every minute as `www-data`.
-  Expired sessions need no schedule: the database handler sweeps them as requests arrive
+  It also runs `gallery:sweep-cache` every ten minutes: the file cache deletes an expired entry
+  only when it is asked for again, so without the sweep every search nobody repeats would stay on
+  the disk. Expired sessions need no schedule: the database handler sweeps them as requests arrive
   (`session.lottery`).
 - `gallery:ingest` refuses to remove anything when none of the gallery's files are in
   `media/full`, which is what a wrong `GALLERY_MEDIA_PATH` looks like.
@@ -402,7 +404,7 @@ Notes:
 
 ## 5. API surface (REST, all under `/api`)
 
-The **authoritative contract** is the generated OpenAPI 3.1 spec (`backend/openapi.json`, `composer docs`), served at **`/api/openapi.json`** and drawn by **Swagger UI** at **`/api/docs`** (its files come from `swagger-ui-dist`, copied into the build's `api-docs/` by `vite.config.ts`, so nothing loads from a CDN). Every operation has a readable `operationId` (`listMedia`, `uploadMedia`, …). The API's own version is `App\OpenApi\OpenApiSpec::API_VERSION`, **8.0.0**. Below is the shape; 🔓 = public, 🔑 = any signed-in account, 🔒 = an admin account.
+The **authoritative contract** is the generated OpenAPI 3.1 spec (`backend/openapi.json`, `composer docs`), served at **`/api/openapi.json`** and drawn by **Swagger UI** at **`/api/docs`** (its files come from `swagger-ui-dist`, copied into the build's `api-docs/` by `vite.config.ts`, so nothing loads from a CDN). Every operation has a readable `operationId` (`listMedia`, `uploadMedia`, …). The API's own version is `App\OpenApi\OpenApiSpec::API_VERSION`, **8.1.0**. Below is the shape; 🔓 = public, 🔑 = any signed-in account, 🔒 = an admin account.
 
 - **System / Auth:** `GET /version`, `GET /openapi.json`, `GET /docs` (🔓); `GET /auth/config` (🔓 `{ signupOpen, turnstileSiteKey }`), `GET /auth/session` (🔓 who this browser is signed in as, or `null`), `POST /auth/register`, `POST /auth/login` (🔓, with `turnstileToken` while Turnstile is on; each answers `{ user }` and sets the session cookie), `POST /auth/passkey/options` and `POST /auth/passkey` (🔓 sign in with a passkey); `DELETE /auth/session` (🔑 log out).
 - **Account (`/account`, 🔑):** `PATCH /password`, `DELETE` (with `{ password }`; an admin gets `403 OwnAdminAccount`, §7), `GET /blocked-tags`, `PUT|DELETE /blocked-tags/{tagId}`; `GET /passkeys`, `POST /passkeys/options` (with `{ password }`), `POST /passkeys`, `PATCH|DELETE /passkeys/{passkeyId}`.
@@ -446,15 +448,19 @@ The **authoritative contract** is the generated OpenAPI 3.1 spec (`backend/opena
    before the rate limiter and authentication, so a refused request is neither counted nor told
    whether its session was signed in.
 4. **The session** (the `api` group, first): `EncryptCookies`, `AddQueuedCookiesToResponse`,
-   `StartSession`, then `AuthenticateSession`, which signs out a session (or a remember cookie)
-   whose account's password changed since it signed in: that request is a 401.
+   `StartSession` (the app's own: a visitor whose session holds nothing gets no row in the table),
+   then `AuthenticateSession`, which signs out a session (or a remember cookie) whose account's
+   password changed since it signed in: that request is a 401.
 5. **`PreventRequestForgery`**, origin-only (`preventRequestForgery(originOnly: true)`): a write
    the browser doesn't mark `Sec-Fetch-Site: same-origin` is `403 ForbiddenOrigin`, so no CSRF
    token is needed. Laravel skips it in tests; `ApiMiddlewareTest` switches it back on.
 6. **`throttle:api`**: 120 requests a minute per visitor, then `429 RateLimitExceeded` with
    `Retry-After`. It runs before authentication (a priority list in `bootstrap/app.php`), so every
    request counts, signed in or not. A visitor is an IPv4 address, or an IPv6 client's /64
-   (`App\Support\ClientAddress`, which the login and sign-up limits use too).
+   (`App\Support\ClientAddress`, which the login and sign-up limits use too). Two routes have a
+   tighter limit besides: tagging (`throttle:tagging`: 300 changes an hour and 1,000 a day, an
+   admin's not counted) and a passkey sign-in's challenge (`throttle:passkey-options`: 30 in five
+   minutes, since each is kept in a session).
 7. **`RejectMalformedJson`**: a body sent as JSON that doesn't parse is `400 MalformedJson`.
 8. **`auth`** (the session guard) on the account and admin groups in `routes/api.php`: a request
    not signed in is `401 Unauthorized`, as problem details; there is no login page to redirect
@@ -487,7 +493,7 @@ Keep these invariants when editing auth or routes:
   someone else's is a 404. A new write goes in one of the two. Signing in (password, sign-up or
   passkey) is a public write by nature.
 - **The public writes**, deliberately outside the group, each its own route: `PATCH /media/{mediaId}/tags`
-  and `DELETE /media/{mediaId}/tags/{tagId}` (anyone may tag media — an *intentional* design choice), and
+  and `DELETE /media/{mediaId}/tags/{tagId}` (anyone may tag media — an *intentional* design choice, limited per visitor and to 50 tags a request), and
   `POST /media/by-ids` (a read that uses POST only to carry a large id list). Being exact routes, a
   public sub-route can't widen a protected one (`DELETE /media/{mediaId}` stays 🔒). Don't add to them
   lightly. They still pass the origin check.
@@ -707,8 +713,8 @@ Keep these invariants when editing auth or routes:
   expire within a minute anyway, and a clear would also drop the rate limiter's counts and the
   queue's unique locks.
 - **SQLite**'s connection settings are in `config/database.php`. One queue worker keeps writers few.
-  Every API request writes its session row, so a write transaction held open for seconds (a job, a
-  command) holds API requests behind it, and one held past `busy_timeout` (5 s) fails them: keep
+  Every signed-in API request writes its session row, so a write transaction held open for seconds
+  (a job, a command) holds those requests behind it, and one held past `busy_timeout` (5 s) fails them: keep
   write transactions short, and don't wrap a long job's work in one.
 - **Request cost** (measured on the droplet, 2026-11): a cached read takes about 10 ms, the
   1.5 MB tag list about 13 ms. Laravel's boot adds 3–5 ms over the Slim app it replaced, which
@@ -916,7 +922,9 @@ Keep these invariants when editing auth or routes:
    `cache.headers` group for its ETag). A write through the models clears the cache by their
    events (§9); one that bypasses them calls `bump()` for the groups it changes.
 5. Add a feature test (Pest) that goes through HTTP; fake Danbooru, ffmpeg or the queue if it
-   reaches them.
+   reaches them. A route that isn't an admin's is also named in
+   `tests/Feature/Http/RouteGuardsTest.php`, which fails for any other that lets a stranger or an
+   ordinary account in.
 6. Run `composer docs` (backend) and `npm run gen:types` (frontend); commit both regenerated files.
 7. A paged table takes `limit` (at most 100) and `offset` and sends `X-Total-Count`; infinite
    scroll takes `cursor` and answers `nextCursor`.
