@@ -306,11 +306,14 @@ fi
 if ($SkipComposer) {
     $composer = "echo '==> -SkipComposer: skipping composer install'"
 } else {
-    # --no-scripts: its one hook, package:discover, boots the app, which needs the live
-    # .env and storage/. It runs after the swap.
+    # This runs as root on a copy of the live vendor/, which the web user can write, so nothing
+    # in it may run: --no-plugins, or a plugin planted there would run as root (composer.json's
+    # allow-plugins names three, all for development), and --no-scripts. The one script the app
+    # needs, package:discover, boots it, which needs the live .env and storage/, so it runs
+    # after the swap, as www-data.
     $composer = @'
 echo '==> composer install (no dev packages)'
-composer install --working-dir="$stage" --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-scripts
+composer install --working-dir="$stage" --no-dev --no-interaction --prefer-dist --optimize-autoloader --no-plugins --no-scripts
 '@
 }
 
@@ -389,12 +392,13 @@ artisan package:discover --ansi
 echo '==> storage:link, optimize'
 # The media link came over with the new code; this makes it on a first deploy.
 [ -L public/media ] || artisan storage:link --no-interaction
-# Config, routes and events; the app has no Blade views to cache.
-artisan optimize --except=views
+# Config, routes and events; the app has no Blade views to cache. The cached config holds .env's
+# secrets, so it is made for www-data's group (the worker's too) and closed to everyone else.
+( umask 027; artisan optimize --except=views )
 # A .env that still names the file driver works, but keeps sessions where the new code no
 # longer expects them. The config was just cached, so this is what the site now runs.
 if ! artisan config:show session.driver 2>/dev/null | tr -d '\r' | grep -Eq '[. ]database[[:space:]]*$'; then
-  echo 'WARNING: sessions are not in the database. Set SESSION_DRIVER=database in .env, then run: sudo -u www-data php artisan optimize --except=views' >&2
+  echo 'WARNING: sessions are not in the database. Set SESSION_DRIVER=database in .env, then run: sudo -u www-data sh -c "umask 027; php artisan optimize --except=views"' >&2
 fi
 echo '==> server files: scheduler cron, queue worker'
 __HOST_CONFIG__
