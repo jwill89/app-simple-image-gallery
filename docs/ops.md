@@ -2,11 +2,11 @@
 
 The runbook for the live gallery, `gallery.mathdad.me`: what the droplet needs, what is backed up and how it comes back, what to check after a deploy, the steps a release needs, and where the logs are. How a deploy works is in [AGENTS.md](../AGENTS.md#deploy-to-the-digitalocean-droplet); the Slim-to-Laravel move is in [laravel-migration.md](laravel-migration.md).
 
-Paths on the droplet are written as placeholders, filled from the deploy settings in `scripts/deploy.config.ps1`: `<web root>` (`WebRoot`), `<cert>` (`CertName`), `<admin address>` (`ServerAdmin`) and `<service user>` (`ServiceUser`, the queue worker's account). The site's name and address are the `ServerName` and `SiteUrl` settings, `gallery.mathdad.me` and `https://gallery.mathdad.me` unless set.
+Paths on the droplet are written as placeholders, filled from the deploy settings in `scripts/deploy.config.ps1`: `<web root>` (`WebRoot`), `<cert>` (`CertName`), `<admin address>` (`ServerAdmin`) and `<service user>` (`ServiceUser`, the account the site runs as). The site's name and address are the `ServerName` and `SiteUrl` settings, `gallery.mathdad.me` and `https://gallery.mathdad.me` unless set.
 
 ## Host setup
 
-The gallery is a PHP site on the shared host: Apache serves `<web root>/public` through the PHP-FPM pool every site uses, so it has no port of its own and no `AppPort` setting. Its queue worker is a systemd service under an account of its own, and its scheduler a cron file. Run as root; every command is safe to run again.
+The gallery is a PHP site on the shared host: Apache serves `<web root>/public`, sending its PHP to a PHP-FPM pool of the gallery's own, so it has no port and no `AppPort` setting. The pool, the queue worker (a systemd service), the scheduler (a cron file) and the daily backup all run as one account no other site uses. Run as root; every command is safe to run again.
 
 ```bash
 W='<web root>'
@@ -16,27 +16,33 @@ SU='<service user>'
 apt-get install -y php8.5-fpm php8.5-cli php8.5-bcmath php8.5-curl php8.5-gd php8.5-intl php8.5-mbstring php8.5-sqlite3 php8.5-xml php8.5-zip sqlite3 ffmpeg
 
 # Apache: TLS, headers (HSTS), the visitor's address from Cloudflare, rewrites, expiry headers, HTTP/2.
-a2enmod ssl headers remoteip rewrite expires http2
+a2enmod ssl headers remoteip rewrite expires http2 proxy_fcgi
 [ -s /etc/apache2/cloudflare-ips.txt ] || { curl -fsS https://www.cloudflare.com/ips-v4; echo; curl -fsS https://www.cloudflare.com/ips-v6; echo; } > /etc/apache2/cloudflare-ips.txt
 
-# The queue worker's account: a locked system account with no home and no shell, www-data its primary group.
-id -u "$SU" >/dev/null 2>&1 || useradd --system --gid www-data --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SU"
+# PHP-FPM's pools share one cache of compiled files; this has it check that a pool's account may read a file before handing it over.
+grep -qs '^opcache.validate_permission=1' /etc/php/8.5/fpm/conf.d/99-site-accounts.ini || { echo 'opcache.validate_permission=1' > /etc/php/8.5/fpm/conf.d/99-site-accounts.ini && systemctl restart php8.5-fpm; }
 
-# The site's folder, root's; the folders the worker and PHP-FPM share, www-data's, setgid and group-writable.
-install -d -o root -g root -m 755 "$W"
-for d in storage storage/app storage/framework storage/framework/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs media media/full media/thumbs; do
-  [ -d "$W/$d" ] || install -d -o www-data -g www-data -m 2775 "$W/$d"
+# The site's account: a locked system account with a group of its own, no home and no shell.
+id -u "$SU" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SU"
+
+# The site's folder, root's, and the folder it sits in. What the site writes is its account's, closed to the rest; the media, which
+# Apache serves itself, is open to Apache's group too, and setgid, so each new file is.
+install -d -o root -g root -m 755 "$(dirname "$W")" "$W"
+for d in storage storage/app storage/framework storage/framework/cache storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs dupes; do
+  [ -d "$W/$d" ] || install -d -o "$SU" -g "$SU" -m 750 "$W/$d"
 done
-[ -d "$W/db" ] || install -d -o www-data -g www-data -m 2770 "$W/db"
-[ -d "$W/dupes" ] || install -d -o www-data -g www-data -m 755 "$W/dupes"
+[ -d "$W/db" ] || install -d -o "$SU" -g "$SU" -m 700 "$W/db"
+for d in media media/full media/thumbs; do
+  [ -d "$W/$d" ] || install -d -o "$SU" -g www-data -m 2750 "$W/$d"
+done
 
-# The database, in WAL mode, 660.
-[ -f "$W/db/gallery.db" ] || runuser -u www-data -- sqlite3 "$W/db/gallery.db" 'pragma journal_mode=wal;'
-chmod 660 "$W/db/gallery.db"
+# The database, in WAL mode, 600.
+[ -f "$W/db/gallery.db" ] || runuser -u "$SU" -- sqlite3 "$W/db/gallery.db" 'pragma journal_mode=wal;'
+chmod 600 "$W/db/gallery.db"
 
-# .env: from backend/.env.example (copy its text into the file), then fill in the values for the host.
-[ -f "$W/.env" ] || install -o www-data -g www-data -m 640 /dev/null "$W/.env"
-# After the first deploy, if APP_KEY is empty: sudo -u www-data php "$W/artisan" key:generate
+# .env: from backend/.env.example (copy its text into the file), then fill in the values for the host. The site reads it and can't change it.
+[ -f "$W/.env" ] || install -o root -g "$SU" -m 640 /dev/null "$W/.env"
+# If APP_KEY is empty: php -r 'echo "base64:".base64_encode(random_bytes(32)).PHP_EOL;' prints one to put in.
 
 # The shared certificate must cover the site's name, for 30 days at least.
 openssl x509 -in /etc/letsencrypt/live/<cert>/fullchain.pem -noout -ext subjectAltName | grep -E 'DNS:(gallery\.mathdad\.me|\*\.mathdad\.me)'
@@ -45,23 +51,24 @@ openssl x509 -in /etc/letsencrypt/live/<cert>/fullchain.pem -noout -checkend 259
 
 DNS: `gallery.mathdad.me`, proxied by Cloudflare (Full (strict) to the origin's certificate).
 
-The deploy config names `VpsHost`, `VpsUser`, `KeyPath`, `WebRoot`, `CertName`, `ServerAdmin` and `ServiceUser`; `ServerName` and `SiteUrl` are optional. The deploy refuses to run until the account and the shared folders above are in place.
+The deploy config names `VpsHost`, `VpsUser`, `KeyPath`, `WebRoot`, `CertName`, `ServerAdmin` and `ServiceUser`; `ServerName` and `SiteUrl` are optional. The deploy refuses to run until the account and the folders above are in place.
 
-Who writes what: PHP-FPM and the scheduler run as www-data, the queue worker as `<service user>`, whose primary group is www-data, under `UMask=0002`. The folders they share are www-data's, setgid and group-writable, so either side can replace and remove what the other made; the app makes its log 0664 and its file cache 0770 (`config/logging.php`, `config/cache.php`), and SQLite gives the database's `-wal` and `-shm` the database file's own mode, 660.
+Who writes what: the code is root's, so nothing that gets into the site can change it. `<service user>`, which PHP-FPM's pool, the scheduler, the queue worker and the backup run as, owns `storage/`, `db/`, `media/` and `dupes/` and nothing else. Laravel's cached config and routes (`bootstrap/cache`) are code to the app, so the account owns that folder only while the deploy has artisan fill it; after a change to `.env`, `task deploy -- -Force` caches it again. Any other artisan command runs as `sudo -u '<service user>' php artisan …` from `<web root>`.
 
 The queue worker's memory, measured on the heaviest items under 8.0.0 on 2026-11-17 (UTC), rebuilding each one's thumbnails, fingerprint and metadata: 509 MB for the largest image (60 MP), and 1,226 MB of ffmpeg's own for the thumbnail of the largest video (2160×3840), where ffmpeg's `thumbnail` filter holds 100 full-size frames before they are scaled. With the scale before the filter, that video takes 136 MB and gives the same frame (37.5 dB PSNR between the two). Its hourly runs without such work peak near 38 MB. The thumbnailer scales first, and the unit's `MemoryMax=976M` is twice the image's peak, both since 8.0.1. Measure again when the worker's work changes.
 
 ### The server files
 
-The Apache vhost, the queue worker's unit and the scheduler's cron file are templates in `deploy/`. Every deploy fills in their host values with `Expand-DeployTemplate` and installs each where it differs from the live one:
+The Apache vhost, the PHP-FPM pool, the queue worker's unit and the scheduler's cron file are templates in `deploy/`. Every deploy fills in their host values with `Expand-DeployTemplate` and installs each where it differs from the live one:
 
 | Template | Installed as | By |
 | --- | --- | --- |
 | `deploy/apache-vhost.conf` | `/etc/apache2/sites-available/gallery.mathdad.me.conf`, enabled | `Switch-RemoteItemSet -Vhost`, before the code is swapped in |
+| `deploy/php-fpm.conf` | `/etc/php/8.5/fpm/pool.d/gallery.conf` | `Install-HostConfig`, after the swap; PHP-FPM must accept it and answer on `/run/php/gallery.sock` |
 | `deploy/gallery-queue.service` | `/etc/systemd/system/gallery-queue.service` | `Install-HostConfig`, after the swap; the worker restarts on the new code and must stay active |
 | `deploy/gallery-scheduler.cron` | `/etc/cron.d/gallery-scheduler` | `Install-HostConfig`, after the swap |
 
-The vhost is one file for the site: the port-80 redirect and the https site, which sends HSTS and takes the visitor's address from Cloudflare's `CF-Connecting-IP` (`mod_remoteip`, trusting only the ranges in `/etc/apache2/cloudflare-ips.txt`). The deploy disables every other enabled site that serves the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config first, and refuses, changing nothing, if Apache would. The unit's and cron file's previous copies are kept in `/var/lib/shared-deploy/gallery`. A deploy that fails afterwards, or whose site check fails, puts the previous code, vhost, unit and cron file back.
+The vhost is one file for the site: the port-80 redirect and the https site, which sends HSTS and takes the visitor's address from Cloudflare's `CF-Connecting-IP` (`mod_remoteip`, trusting only the ranges in `/etc/apache2/cloudflare-ips.txt`). The deploy disables every other enabled site that serves the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config first, and refuses, changing nothing, if Apache would. The pool's, unit's and cron file's previous copies are kept in `/var/lib/shared-deploy/gallery`. A deploy that fails afterwards, or whose site check fails, puts the previous code, vhost, pool, unit and cron file back.
 
 Nobody edits these files on the droplet: the next deploy replaces them. A change goes into the template.
 
@@ -69,7 +76,7 @@ Nobody edits these files on the droplet: the next deploy replaces them. A change
 
 | What | How | Where | Kept |
 | --- | --- | --- | --- |
-| The database, daily | `gallery-backup.timer` (installed by the deploy's `Install-BackupTimer`), 10:00 UTC, as www-data: `VACUUM INTO`, `PRAGMA integrity_check`, gzip | `<web root>/db/backups/gallery-YYYY-MM-DD.db.gz` | 28 days |
+| The database, daily | `gallery-backup.timer` (installed by the deploy's `Install-BackupTimer`), 10:00 UTC, as `<service user>`: `VACUUM INTO`, `PRAGMA integrity_check`, gzip | `<web root>/db/backups/gallery-YYYY-MM-DD.db.gz` | 28 days |
 | The database, before each deploy's migration | `Backup-RemoteDatabase`: `sqlite3 .backup`, checked, gzip | `<web root>/db/.backups/gallery-<UTC time>.db.gz` | the newest 5 |
 | The database, off the host | each deploy's `Copy-LiveDatabase`, unless `-NoDbPull` | the file `backend/.env`'s `DB_DATABASE` names on the dev machine | the 3 previous copies |
 | The originals and the ingest folder | each deploy's `Sync-LiveFolder` (new and changed files only, the thumbnails left out), unless `-NoDbPull` | `devdata\media` in the dev machine's checkout, git-ignored | one copy; a file deleted on the host stays in it |
@@ -91,12 +98,12 @@ The database, from a daily copy (or a deploy snapshot in `db/.backups/`, the sam
 
 ```bash
 cd <web root>
-sudo -u www-data php artisan down
+sudo -u '<service user>' php artisan down
 systemctl stop gallery-queue
 rm -f db/gallery.db-wal db/gallery.db-shm
-gunzip -c db/backups/gallery-YYYY-MM-DD.db.gz > db/gallery.db    # keeps the file's owner and mode (660 www-data)
+gunzip -c db/backups/gallery-YYYY-MM-DD.db.gz > db/gallery.db    # keeps the file's owner and mode
 systemctl start gallery-queue
-sudo -u www-data php artisan up
+sudo -u '<service user>' php artisan up
 ```
 
 The originals, from `devdata\media` on the dev machine. Pack and send them on the deploy's connection (PowerShell, from the checkout):
@@ -113,19 +120,19 @@ Then on the host:
 
 ```bash
 cd <web root>
-sudo -u www-data php artisan down
+sudo -u '<service user>' php artisan down
 systemctl stop gallery-queue
 mkdir /root/media-restore && tar -xzf ~/media-restore.tar.gz -C /root/media-restore
 mv media/full media/full.before-restore
 mv /root/media-restore/media/full media/full
-chown -R www-data:www-data media/full
-find media/full -type d -exec chmod 2775 {} + ; find media/full -type f -exec chmod 664 {} +
+chown -R '<service user>':www-data media/full
+find media/full -type d -exec chmod 2750 {} + ; find media/full -type f -exec chmod 640 {} +
 systemctl start gallery-queue
-sudo -u www-data php artisan up
-sudo -u www-data php artisan gallery:regenerate thumbnails   # only if the thumbnails went too
+sudo -u '<service user>' php artisan up
+sudo -u '<service user>' php artisan gallery:regenerate thumbnails   # only if the thumbnails went too
 ```
 
-The thumbnails: `sudo -u www-data php artisan gallery:regenerate thumbnails`. The duplicate reports: run a scan (the Duplicates page, or `sudo -u www-data php artisan gallery:dupes`).
+The thumbnails: `sudo -u '<service user>' php artisan gallery:regenerate thumbnails`. The duplicate reports: run a scan (the Duplicates page, or `sudo -u '<service user>' php artisan gallery:dupes`).
 
 ## Restore drill
 
@@ -146,14 +153,60 @@ After every deploy, in a fresh browser tab with the console open:
 - `/api/docs` draws the API reference.
 - `curl -sI https://gallery.mathdad.me/ | grep -iE 'strict-transport-security|content-security-policy|referrer-policy'` shows `max-age=31536000`, a policy with a nonce, and `same-origin`, and `curl -sI https://gallery.mathdad.me/ | grep -ci '^x-content-type-options'` prints `1`: Apache adds the header for its own files and must not repeat it on the app's answers.
 - An upload (as an admin) gets its thumbnail within a minute: the worker ran ffmpeg and GD under its hardening.
-- On the host: `systemctl is-active gallery-queue` is `active`, `ps -o user= -p "$(systemctl show -p MainPID --value gallery-queue)"` is `<service user>`, and `journalctl -u gallery-queue -n 30` shows no errors.
+- On the host: `systemctl is-active gallery-queue` is `active`, `ps -o user= -p "$(systemctl show -p MainPID --value gallery-queue)"` and, while a page loads, `ps -C php-fpm8.5 -o user=,cmd= | grep 'pool gallery'` show `<service user>`, and `journalctl -u gallery-queue -n 30` shows no errors.
 - `tail -n 3 /var/log/apache2/access.log`, after loading a page, shows your own address, not a Cloudflare one.
 - `curl -s -o /dev/null -w '%{http_code}\n' https://gallery.mathdad.me/assets/missing.js` is 404, and so is `/media/thumbs/` (no listing).
 - `ls /etc/apache2/sites-enabled | grep gallery` lists one site; `stat -c '%a %U:%G' /etc/cron.d/gallery-scheduler` is `644 root:root`.
 
 ### When the policy blocks something
 
-If the live site breaks because the Content-Security-Policy refuses something (a blank page, Turnstile not drawing, a console line "Refused to …"), switch the policy to report-only first, then fix it: set `GALLERY_CSP_REPORT_ONLY=true` in `<web root>/.env` and run `sudo -u www-data php artisan optimize --except=views` (the config is cached). The browser then reports what it would refuse and refuses nothing. Fix the cause in code, deploy, set it back to `false` and run `optimize` again.
+If the live site breaks because the Content-Security-Policy refuses something (a blank page, Turnstile not drawing, a console line "Refused to …"), switch the policy to report-only first, then fix it: set `GALLERY_CSP_REPORT_ONLY=true` in `<web root>/.env` and run `task deploy -- -Force` (the config is cached, and only a deploy can write it). The browser then reports what it would refuse and refuses nothing. Fix the cause in code, set it back to `false` and deploy.
+
+## Upgrading to 8.5.1
+
+The site moves from the account every site shared (www-data) to its own: the queue worker's, `<service user>`, which the PHP-FPM pool, the scheduler and the backup now use too. The code becomes root's. In order:
+
+1. **On the droplet, as root, just before `task deploy`.** The deploy refuses, changing nothing, until this is done. 8.5.0 keeps working with it, and goes on working if the deploy rolls back. After a rollback, the previous release's daily backup can't write its folder until a deploy goes through, so don't leave it like that overnight. Every line is safe to run again; the first run keeps the previous owners and modes.
+
+   ```bash
+   W='<web root>'
+   SU='<service user>'
+   K=/root/gallery-8.5.1-before
+   if [ ! -e "$K" ]; then
+     install -d -m 700 "$K"
+     find "$W" -path "$W/vendor" -prune -o -printf '%m %u:%g %p\n' | gzip -9 > "$K/modes.txt.gz"
+   fi
+
+   # PHP-FPM's shared cache checks each pool's right to a file (every PHP site needs this once).
+   echo 'opcache.validate_permission=1' > /etc/php/8.5/fpm/conf.d/99-site-accounts.ini && systemctl restart php8.5-fpm
+
+   # The account gets a group of its own, and keeps www-data's until step 3.
+   getent group "$SU" >/dev/null || groupadd --system "$SU"
+   usermod -g "$SU" -a -G www-data "$SU"
+
+   # What the site writes becomes the account's. The group stays www-data's, which 8.5.0 writes through.
+   chown -R "$SU:www-data" "$W/storage" "$W/db" "$W/media" "$W/dupes"
+   find "$W/storage" "$W/db" "$W/dupes" -type d ! -name '.backups' ! -name backups ! -path "$W/storage/framework/cache/data/*" -exec chmod g+rwxs {} +
+   ```
+
+2. `task deploy`. The site answers with errors for a few seconds while it moves from one account to the other. `vendor/` is built afresh this once, since www-data could have changed it, so this deploy takes longer.
+
+3. **On the droplet, once the [production-only checks](#production-only-checks) pass.** This closes the site's files to www-data, so to every other site. After it, going back to 8.5.0 needs step 1's `chown` again and `.env` given to www-data's group.
+
+   ```bash
+   gpasswd -d "$SU" www-data
+   chown root:"$SU" "$W/.env" && chmod 640 "$W/.env"
+   chown -R "$SU:$SU" "$W/storage" "$W/db" "$W/dupes" && chown -R "$SU:www-data" "$W/media"
+   chmod 00750 "$W/storage" "$W/dupes" && chmod 00700 "$W/db"
+   find "$W/media" -type d -exec chmod 2750 {} + ; find "$W/media" -type f -exec chmod 640 {} +
+   # The previous code's cached config holds the keys too.
+   chown root:root "$W/.deploy-backup" && chmod 700 "$W/.deploy-backup"
+   systemctl restart gallery-queue && systemctl reload php8.5-fpm
+   ```
+
+4. Check that the account is shut in and the others out: `runuser -u www-data -- cat "$W/.env"` and `runuser -u www-data -- ls "$W/db"` are refused, `runuser -u "$SU" -- touch "$W/app/x"` is refused, and an upload, a thumbnail and a tag edit still work on the site. The next morning, `systemctl status gallery-backup` shows the backup ran.
+
+5. Once every PHP site on the host has an account of its own: `chown root:root "$(dirname "$W")"`. Until then the separation isn't whole: Apache's user, www-data, may open the gallery's PHP-FPM socket, and so may a site that still runs as www-data. Leave Apache's own PHP setup and the shared pool in place: without them, a site whose vhost names no pool would send its PHP source to visitors.
 
 ## Upgrading to 8.0.0
 
@@ -279,7 +332,7 @@ The first deploy after 7.1.0 does this, whichever release it ships. Sessions mov
 
 ## Rolling back
 
-The deploy's own rollback puts back the code (from `<web root>/.deploy-backup`), the vhost (`/etc/apache2/sites-available/gallery.mathdad.me.conf.old`, its `.rollback` record, and any site it disabled), and the unit and cron file (`/var/lib/shared-deploy/gallery`: the `*.old` copies and the `rollback` record), and restarts the worker on the previous code. When that didn't happen, do the same by hand from the checkout, in PowerShell:
+The deploy's own rollback puts back the code (from `<web root>/.deploy-backup`), the vhost (`/etc/apache2/sites-available/gallery.mathdad.me.conf.old`, its `.rollback` record, and any site it disabled), and the pool, unit and cron file (`/var/lib/shared-deploy/gallery`: the `*.old` copies and the `rollback` record), and restarts the worker on the previous code. When that didn't happen, do the same by hand from the checkout, in PowerShell:
 
 ```powershell
 Import-Module .\shared\deploy\pwsh\SharedDeploy.psd1

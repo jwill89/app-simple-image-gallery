@@ -1,12 +1,10 @@
 # The gallery's queue worker: ingested files, Danbooru imports and rebuilt thumbnails,
 # fingerprints and metadata. Every deploy (scripts/deploy.ps1) fills in the web root and
-# the worker's account from its settings, installs the unit where it differs, and restarts
+# the site's account from its settings, installs the unit where it differs, and restarts
 # the worker on the new code.
 #
-# The worker runs as its own account, whose primary group is www-data: what it writes is
-# the group's, so PHP-FPM (www-data) reads and writes it too. The folders it shares with
-# PHP-FPM are www-data's, setgid and group-writable, and the app makes its cache and log
-# files group-writable whichever side creates them (config/cache.php, config/logging.php).
+# The worker runs as the site's account, as its PHP-FPM pool and scheduler do: they write
+# the same database, media, cache and logs.
 
 [Unit]
 Description=Gallery queue worker
@@ -14,7 +12,7 @@ After=network.target
 
 [Service]
 User=__SERVICE_USER__
-Group=www-data
+Group=__SERVICE_USER__
 WorkingDirectory=__WEB_ROOT__
 ExecStart=/usr/bin/php artisan queue:work --tries=3 --max-time=3600
 # --max-time ends the worker after an hour, so a slow leak can't build up. It exits
@@ -25,8 +23,6 @@ RestartSec=5
 Nice=19
 CPUSchedulingPolicy=idle
 IOSchedulingClass=idle
-# Files 664 and folders 775: group-writable, so PHP-FPM can replace and remove them.
-UMask=0002
 # Twice the heaviest job's peak, 509 MB, decoding a 60-megapixel original for its
 # fingerprint and thumbnails. Past it the kernel stops the worker, not the site.
 MemoryMax=976M

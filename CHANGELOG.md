@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+Needs a one-time step at deploy (docs/ops.md, Upgrading to 8.5.1).
+
+### Security
+
+- The gallery runs as an account of its own, so a break-in at another site on the same server can't reach its database, media or keys, nor one here reach theirs.
+- The site can no longer change its own code, which belongs to root.
+- Nothing in the media folder runs as code or changes how the server treats it.
+
 ## [8.5.0] - 2026-12-18
 
 ### Changed

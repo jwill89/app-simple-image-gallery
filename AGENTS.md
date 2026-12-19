@@ -254,8 +254,8 @@ The production app is **the built `dist/`**, copied into `backend/public/` (its 
 
 ### Background work: commands, queue and schedule
 
-Artisan commands, run from the app folder (on the droplet as `www-data`:
-`sudo -u www-data php artisan …`):
+Artisan commands, run from the app folder (on the droplet as the site's
+account: `sudo -u '<service user>' php artisan …`):
 
 ```bash
 php artisan gallery:user <name> --admin      # make an account (asks for its password), or make one an admin;
@@ -269,13 +269,13 @@ php artisan gallery:dupes --tune --max-distance=8 --max-region-diff=off  # calib
 
 - **The queue** is the `database` driver. On the droplet the systemd unit `gallery-queue`
   (`deploy/gallery-queue.service`) runs `php artisan queue:work --tries=3 --max-time=3600` as
-  its own account in www-data's group (§3, Deploy) and restarts by itself (`Restart=always`: the
+  the site's account (§3, Deploy) and restarts by itself (`Restart=always`: the
   worker leaves with status 0 after an hour, which `on-failure` would not start again); every
   deploy stops it before the migration and starts it on the new code. Jobs: `ProcessNewMedia` (one ingested file, unique per name), `ImportDanbooruTags`
   (rate-limited to 30 a minute, retried for a day), `RebuildFromFile`.
 - **The schedule** (`routes/console.php`) runs `gallery:ingest` at midnight, in
   `GALLERY_SCHEDULE_TIMEZONE` (UTC on the droplet). `/etc/cron.d/gallery-scheduler`
-  (`deploy/gallery-scheduler.cron`) runs `php artisan schedule:run` every minute as `www-data`.
+  (`deploy/gallery-scheduler.cron`) runs `php artisan schedule:run` every minute as the site's account.
   It also runs `gallery:sweep-cache` every ten minutes: the file cache deletes an expired entry
   only when it is asked for again, so without the sweep every search nobody repeats would stay on
   the disk. Expired sessions need no schedule: the database handler sweeps them as requests arrive
@@ -293,20 +293,22 @@ task deploy -- -Preview         # try the working tree, untagged, stamped previe
 
 It ships only a release: the newest tag CI made for `frontend/package.json`'s version (it fetches the tags first), built in a checkout of its own, so commits after it stay out; when the droplet already runs it, nothing is done. Anything else goes out only with `-Preview`.
 
-`scripts/deploy.ps1` is built on shared-tooling's SharedDeploy module (`shared/deploy/pwsh`; PuTTY plink). Its settings come from the untracked `scripts/deploy.config.ps1`, whose example names them: the SSH host, user and key, `WebRoot` (the app's folder), `CertName`, `ServerAdmin` and `ServiceUser` (the queue worker's account), with `ServerName` and `SiteUrl` defaulting to `gallery.mathdad.me` and `https://gallery.mathdad.me`. It ships **code, the release's `package.json`, and the server files in `deploy/`**, filled with those settings by `Expand-DeployTemplate`, as one archive whose SHA-256 and file count the host checks before anything changes. It never ships `.env`, `storage/`, `vendor/`, the data or the backups. On the host it:
+`scripts/deploy.ps1` is built on shared-tooling's SharedDeploy module (`shared/deploy/pwsh`; PuTTY plink). Its settings come from the untracked `scripts/deploy.config.ps1`, whose example names them: the SSH host, user and key, `WebRoot` (the app's folder), `CertName`, `ServerAdmin` and `ServiceUser` (the account the site runs as), with `ServerName` and `SiteUrl` defaulting to `gallery.mathdad.me` and `https://gallery.mathdad.me`. It ships **code, the release's `package.json`, and the server files in `deploy/`**, filled with those settings by `Expand-DeployTemplate`, as one archive whose SHA-256 and file count the host checks before anything changes. It never ships `.env`, `storage/`, `vendor/`, the data or the backups. On the host it:
 
-1. checks first, changing nothing if one fails: `.env` is there, the worker's account exists with www-data as its primary group, the database and the media folder sit where the worker's unit lets it write, and the folders and the database it shares with PHP-FPM are group www-data and group-writable;
-2. builds the new code whole in `.deploy-next/`: unpacked, `vendor/` copied from the live code, `composer install --no-dev --no-plugins --no-scripts` (it runs as root over files the web user can write, so nothing in `vendor/` may run), the `public/media` link copied, all of it owned by `www-data`;
+1. checks first, changing nothing if one fails: `.env` is there, the site's account exists with a group of its own and can read it, the database and the media folder sit where the worker's unit lets it write, the account owns the database and the folders the site writes, and Apache can open the media;
+2. builds the new code whole in `.deploy-next/`: unpacked, `vendor/` copied from the live code (only if it is root's throughout), `composer install --no-dev --no-plugins --no-scripts` (it runs as root, so nothing in `vendor/` may run), the `public/media` link made, all of it owned by root;
 3. snapshots the database (shared-tooling's `Backup-RemoteDatabase`, into `db/.backups/`, keeping five) and installs the vhost (`Switch-RemoteItemSet -Vhost -ServerName`); a vhost Apache refuses, on a copy of its config or at `configtest`, stops the deploy here, with the live code untouched;
 4. swaps the code in by renaming each top-level entry, moving the previous code to `.deploy-backup/`, which goes back in place automatically if a later step fails;
-5. stops the worker, then runs as `www-data` `php artisan migrate --force` (first, since the new code needs its tables before it can serve a request), `package:discover`, `storage:link` where the link is missing, and `optimize --except=views` under `umask 027`, so the cached config, which holds `.env`'s secrets, is closed to the host's other accounts;
-6. installs the worker's unit and the scheduler's cron file where they differ (`Install-HostConfig`, keeping the previous copies in `/var/lib/shared-deploy/gallery`), restarts the worker on the new code and requires it to stay up; if it doesn't, the files and the code go back and the worker restarts on the previous code. Apache reloads if the vhost changed.
+5. stops the worker, then runs as the site's account `php artisan migrate --force` (first, since the new code needs its tables before it can serve a request), `package:discover` and `optimize --except=views`; `bootstrap/cache` is the account's only while they run, then root's again, readable by the account alone, since the cached config holds `.env`'s secrets and the app runs what is in it;
+6. installs the PHP-FPM pool, the worker's unit and the scheduler's cron file where they differ (`Install-HostConfig`, keeping the previous copies in `/var/lib/shared-deploy/gallery`), restarts the worker on the new code and requires it to stay up; if it doesn't, the files and the code go back and the worker restarts on the previous code. Apache reloads if the vhost changed.
 
-Then, from your machine through Cloudflare, it checks `/api/media/count` and that `/` names this build's entry script (`Invoke-SmokeCheck -EntryScript`). If either fails, the previous code, vhost, unit and cron file go back (`Restore-RemoteItemSet`, `Restore-HostConfig`; the database stays as it is), unless `-NoBackup` left nothing to go back to. Once they pass, it keeps the daily database backup installed (`Install-BackupTimer`), pulls a copy of the live database to the local one `backend/.env` names, and brings the dev machine's copy of the media folder up to date in `devdata\media` (`Sync-LiveFolder`, the thumbnails left out); `-NoDbPull` skips both. What each backup holds, where it is and how it comes back is in [docs/ops.md](docs/ops.md).
+Then, from your machine through Cloudflare, it checks `/api/media/count` and that `/` names this build's entry script (`Invoke-SmokeCheck -EntryScript`). If either fails, the previous code, vhost, pool, unit and cron file go back (`Restore-RemoteItemSet`, `Restore-HostConfig`; the database stays as it is), unless `-NoBackup` left nothing to go back to. Once they pass, it keeps the daily database backup installed (`Install-BackupTimer`), pulls a copy of the live database to the local one `backend/.env` names, and brings the dev machine's copy of the media folder up to date in `devdata\media` (`Sync-LiveFolder`, the thumbnails left out); `-NoDbPull` skips both. What each backup holds, where it is and how it comes back is in [docs/ops.md](docs/ops.md).
 
-**The server files** are `deploy/apache-vhost.conf`, `gallery-queue.service` and `gallery-scheduler.cron` (`/etc/cron.d/gallery-scheduler`). Their host values are placeholders (`__WEB_ROOT__`, `__SERVICE_USER__`, `__CERT_NAME__`, …), so nothing about the host's layout is in the repo. The vhost is one file for the site, `sites-available/<ServerName>.conf`, holding the port-80 redirect and the https site, with HSTS and the visitor's address taken from Cloudflare by `mod_remoteip`. SharedDeploy disables every other enabled site serving the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config, and puts everything back on a rollback. Nobody edits any of them on the host: a change goes into the template and ships with the next deploy ([docs/ops.md](docs/ops.md), The server files).
+**The server files** are `deploy/apache-vhost.conf`, `php-fpm.conf` (the site's PHP-FPM pool), `gallery-queue.service` and `gallery-scheduler.cron` (`/etc/cron.d/gallery-scheduler`). Their host values are placeholders (`__WEB_ROOT__`, `__SERVICE_USER__`, `__CERT_NAME__`, …), so nothing about the host's layout is in the repo. The vhost is one file for the site, `sites-available/<ServerName>.conf`, holding the port-80 redirect and the https site, with HSTS and the visitor's address taken from Cloudflare by `mod_remoteip`. SharedDeploy disables every other enabled site serving the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config, and puts everything back on a rollback. Nobody edits any of them on the host: a change goes into the template and ships with the next deploy ([docs/ops.md](docs/ops.md), The server files).
 
-**The queue worker** runs as its own locked account (`ServiceUser`), whose primary group is www-data, under `UMask=0002`, at idle CPU and I/O priority, with the shared hardening block, `ReadWritePaths` of `storage/`, `db/` and `media/`, and `MemoryMax=976M`, twice its heaviest measured job (docs/ops.md, Host setup). A video's thumbnail scales the frames before ffmpeg's `thumbnail` filter picks one, since the filter holds 100 of them: at full size a 4K video took 1.2 GB. The folders it shares with PHP-FPM are www-data's, setgid and group-writable; the app makes its log 0664 (`config/logging.php`) and its file cache, folders and files alike, 0770 (`config/cache.php`), and SQLite gives the database's `-wal` and `-shm` the database file's own mode. docs/ops.md's Host setup has the commands.
+**The site's account.** The PHP-FPM pool, the queue worker, the scheduler and the daily backup run as one locked account no other site uses (`ServiceUser`). The vhost reads no `.htaccess` in `public/media`, which the site writes: one there could send a request to another site's pool. The account owns `storage/`, `db/`, `media/` and `dupes/`; everything a deploy ships is root's, so a hole in the app can't change the app. `media/` is setgid with www-data's group, since Apache serves it; the rest is closed to every other account. docs/ops.md's Host setup has the commands.
+
+**The queue worker** runs at idle CPU and I/O priority, with the shared hardening block, `ReadWritePaths` of `storage/`, `db/` and `media/`, and `MemoryMax=976M`, twice its heaviest measured job (docs/ops.md, Host setup). A video's thumbnail scales the frames before ffmpeg's `thumbnail` filter picks one, since the filter holds 100 of them: at full size a 4K video took 1.2 GB.
 
 Why the deploy builds beside the live code: until 2026-11-03 it deleted the code and unpacked the new code over the live folder, then ran Composer, the migration and `optimize`. For those 10–20 s every request failed: `bootstrap/cache` belonged to root, so Laravel couldn't boot, and its error page then died on `Target class [view] does not exist`. `public/media` was missing too, so thumbnail requests fell through to Laravel. A single deploy logged 75 fatal errors.
 
@@ -725,8 +727,8 @@ Keep these invariants when editing auth or routes:
   thumbnails Cloudflare hadn't cached came at about 8 a second: 120 took 15 s, and an API request
   waited behind them as long. Under event, 200 uncached thumbnails take 1.9 s, and the API
   answers in 0.27 s meanwhile. Cached thumbnails come back in about 0.16 s, however many are
-  asked for at once. PHP-FPM's pool `www` (`/etc/php/8.5/fpm/pool.d/www.conf`, 12 processes)
-  serves every PHP site on the droplet. PHP's errors still go to the vhost's `ErrorLog`, as
+  asked for at once. The site's PHP-FPM pool runs at most 4
+  processes (`deploy/php-fpm.conf`). PHP's errors still go to the vhost's `ErrorLog`, as
   `[proxy_fcgi:error] … AH01071: Got error 'PHP message: …'` (one request's messages on one
   line), and a copy goes to `/var/log/php8.5-fpm.log`. The way back is in
   `backups/fpm-switch/ROLLBACK.txt`.
@@ -820,12 +822,11 @@ Keep these invariants when editing auth or routes:
   ever writes a `-le-ssl` site beside the vhost, the next deploy disables it. A new cron file or
   worker unit is a template in `deploy/`, filled by `Expand-DeployTemplate` and named to
   `Install-HostConfig` in `scripts/deploy.ps1`; `docs/ops.md` says how they ship.
-- **The worker and PHP-FPM write the same files.** The worker's account has www-data as its
-  primary group and runs under `UMask=0002`; the shared folders are setgid and group-writable. The
-  file cache's folders and files are made 0770 (`config/cache.php`) and the log 0664
-  (`config/logging.php`): Laravel chmods a cache file whose mode differs, and a chmod of a file
-  the process doesn't own throws, so the mode must be what both sides make. A folder the worker
-  must write goes in the unit's `ReadWritePaths` too, or `ProtectSystem=strict` refuses it.
+- **The app can't write its own code on the droplet.** The code, `bootstrap/cache` with it, is
+  root's, so `artisan optimize`, `config:clear` and the like fail there by hand: after a change to
+  `.env`, deploy again with `-Force`. A new folder the app writes is made in docs/ops.md's Host
+  setup as the site's account's, and goes in the worker's `ReadWritePaths` if the worker writes
+  it, or `ProtectSystem=strict` refuses it.
 - **Apache's `Header` lines in `.htaccess` are `always`.** PHP-FPM's headers sit in the table
   `Header always` acts on, so a plain `Header set` adds a second copy of a header the app also
   sends. The folders and extensions `.htaccess` answers 404 for must match
@@ -1014,4 +1015,4 @@ Each holds for the reason it gives; [shared/standards/](shared/standards/README.
 
 ## 14. Not yet meeting the standards
 
-None.
+- **ffmpeg and GD run in the queue worker,** so a media file made to attack them gets what the worker has: the site's account, its settings and the network. The unit's hardening keeps it from the code and from the other sites. The standard wants such a tool under an account of its own without the app's secrets (deploy-and-ops.md, Services and systemd). Only an admin's uploads and imports from Danbooru reach it.
