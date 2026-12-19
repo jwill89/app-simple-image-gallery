@@ -164,7 +164,7 @@ If the live site breaks because the Content-Security-Policy refuses something (a
 
 ## Upgrading to 8.5.1
 
-The site moves from the account every site shared (www-data) to its own: the queue worker's, `<service user>`, which the PHP-FPM pool, the scheduler and the backup now use too. The code becomes root's. In order:
+The site moves from the account every site shared (www-data) to its own: the queue worker's, `<service user>`, which the PHP-FPM pool, the scheduler and the backup now use too. The code becomes root's. Every block below starts with the site's own values: fill them in each time. In order:
 
 1. **On the droplet, as root, just before `task deploy`.** The deploy refuses, changing nothing, until this is done. 8.5.0 keeps working with it, and goes on working if the deploy rolls back. After a rollback, the previous release's daily backup can't write its folder until a deploy goes through, so don't leave it like that overnight. Every line is safe to run again; the first run keeps the previous owners and modes.
 
@@ -172,7 +172,7 @@ The site moves from the account every site shared (www-data) to its own: the que
    W='<web root>'
    SU='<service user>'
    K=/root/gallery-8.5.1-before
-   if [ ! -e "$K" ]; then
+   if [ -d "$W" ] && [ ! -e "$K" ]; then
      install -d -m 700 "$K"
      find "$W" -path "$W/vendor" -prune -o -printf '%m %u:%g %p\n' | gzip -9 > "$K/modes.txt.gz"
    fi
@@ -194,6 +194,8 @@ The site moves from the account every site shared (www-data) to its own: the que
 3. **On the droplet, once the [production-only checks](#production-only-checks) pass.** This closes the site's files to www-data, so to every other site. After it, going back to 8.5.0 needs step 1's `chown` again and `.env` given to www-data's group.
 
    ```bash
+   W='<web root>'
+   SU='<service user>'
    gpasswd -d "$SU" www-data
    chown root:"$SU" "$W/.env" && chmod 640 "$W/.env"
    chown -R "$SU:$SU" "$W/storage" "$W/db" "$W/dupes" && chown -R "$SU:www-data" "$W/media"
@@ -202,11 +204,15 @@ The site moves from the account every site shared (www-data) to its own: the que
    # The previous code's cached config holds the keys too.
    chown root:root "$W/.deploy-backup" && chmod 700 "$W/.deploy-backup"
    systemctl restart gallery-queue && systemctl reload php8.5-fpm
+   # The account is shut in and the others out: each of these says "Permission denied".
+   runuser -u www-data -- cat "$W/.env" >/dev/null
+   runuser -u www-data -- ls "$W/db" >/dev/null
+   runuser -u "$SU" -- touch "$W/app/x"
    ```
 
-4. Check that the account is shut in and the others out: `runuser -u www-data -- cat "$W/.env"` and `runuser -u www-data -- ls "$W/db"` are refused, `runuser -u "$SU" -- touch "$W/app/x"` is refused, and an upload, a thumbnail and a tag edit still work on the site. The next morning, `systemctl status gallery-backup` shows the backup ran.
+4. Check that an upload, a thumbnail and a tag edit still work on the site. The next morning, `systemctl status gallery-backup` shows the backup ran.
 
-5. Once every PHP site on the host has an account of its own: `chown root:root "$(dirname "$W")"`. Until then the separation isn't whole: Apache's user, www-data, may open the gallery's PHP-FPM socket, and so may a site that still runs as www-data. Leave Apache's own PHP setup and the shared pool in place: without them, a site whose vhost names no pool would send its PHP source to visitors.
+5. Once every PHP site on the host has an account of its own: `chown root:root <folder>`, with the folder that holds every site's (`<web root>`'s parent). Until then the separation isn't whole: Apache's user, www-data, may open the gallery's PHP-FPM socket, and so may a site that still runs as www-data. Leave Apache's own PHP setup and the shared pool in place: without them, a site whose vhost names no pool would send its PHP source to visitors.
 
 ## Upgrading to 8.0.0
 
