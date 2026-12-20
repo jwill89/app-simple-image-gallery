@@ -74,6 +74,19 @@ test('a hash made with weaker argon2id settings is replaced when they rise', fun
         ->and(Hash::check('long-enough', $reader->password))->toBeTrue();
 });
 
+test('a one-pass hash becomes a three-pass one at the next sign-in', function (): void {
+    $reader = User::factory()->create(['username' => 'reader']);
+    expect(hashInfo($reader->password)['options'])->toMatchArray(['time_cost' => 1]);
+
+    // The passes config/hashing.php asks for.
+    config(['hashing.argon.time' => 3]);
+    Hash::forgetDrivers();
+    fromGallery()->postJson('/api/auth/login', ['username' => 'reader', 'password' => 'password-123'])->assertOk();
+
+    expect(hashInfo($reader->refresh()->password)['options'])->toMatchArray(['memory_cost' => 1024, 'time_cost' => 3])
+        ->and(Hash::check('password-123', $reader->password))->toBeTrue();
+});
+
 test('a hash already made with today\'s settings is left as it is', function (): void {
     $reader = User::factory()->create(['username' => 'reader', 'password' => 'long-enough']);
     $stored = $reader->password;

@@ -12,10 +12,10 @@
         "ext-mbstring": "*",
         "ext-pdo": "*",
         "ext-pdo_sqlite": "*",
-        "intervention/image": "^4.4.3",
+        "intervention/image": "^4.4.4",
         "intervention/imagehash": "^1.0",
         "laravel/framework": "^13.48",
-        "laravel/passkeys": "0.3.0",
+        "laravel/passkeys": "0.3.1",
         "laravel/tinker": "^3.2.0"
     },
     "require-dev": {
@@ -101,7 +101,7 @@
             "phpstan/extension-installer": true
         },
         "platform": {
-            "php": "8.5.12"
+            "php": "8.5.14"
         },
         "policy": {
             "abandoned": {

@@ -147,9 +147,12 @@ searches, and admin-gated uploads.
 ## Development
 
 ```bash
-cd backend && composer dev     # php artisan serve, http://localhost:8000
-cd frontend && npm run dev     # Vite, http://localhost:5173
+cd backend && php artisan db:seed   # once: a local database of made-up data; prints how to sign in (= task db:seed)
+cd backend && composer dev          # php artisan serve, http://localhost:8000
+cd frontend && npm run dev          # Vite, http://localhost:5173
 ```
+
+The seed makes and migrates the database `backend/.env` names, draws its own pictures, and fills every page. It refuses a database or media folder that already holds anything, and any `APP_ENV` but `local`.
 
 The Vite dev server proxies `/api` and `/media` to `http://localhost`
 (`frontend/vite.config.ts`), so serve the backend there, or point the proxy at `:8000`.
@@ -197,11 +200,7 @@ the host it:
 3. links the media folder and caches the config, routes and events;
 4. restarts the queue worker.
 
-Then it fetches the API and the home page from outside, and puts the previous code back if
-either fails. Once both pass, it checks the daily backup timer, which copies the database to
-`db/backups/` every day and keeps 28 days, and pulls a copy of the live database to the local
-one `backend/.env` names (`-NoDbPull` skips that). The whole deploy is one upload over one held
-SSH connection.
+Then it fetches the API and the home page from outside, and puts the previous code back if either fails. Once both pass, it checks the daily backup timer, which copies the database to `db/backups/` every day and keeps 3 days. The whole deploy is one upload over one held SSH connection, and fetches none of the live data: `task db:pull` does, with the database's secrets cleared, to look into a live problem, and `task db:clean` deletes that copy.
 
 If a passphrase-protected key is used, load it into Pageant first (`pageant.exe <key>`).
 
@@ -250,8 +249,7 @@ Do **not** edit a migration that has already run in production — add a new one
 - A browser signs in with an HttpOnly session cookie, which the page's scripts can't read. It
   lasts until the browser closes, or 30 days with "keep me signed in"; a new password signs the
   account out everywhere else. Sessions are rows of the database, stored under a hash of their id.
-- Passwords are hashed with argon2id (64 MiB). An account's older hash is replaced the next time
-  it signs in with its password.
+- Passwords are hashed with argon2id (64 MiB, three passes). An account's older hash is replaced the next time it signs in with its password.
 - Login is rate-limited (10 attempts / 5 minutes per visitor, passkey sign-ins included), and
   sign-up (5 accounts an hour per visitor), on top of the global request limiter (120 a minute per
   visitor). Anyone may tag, 300 times an hour and 1,000 a day per visitor; an admin's tagging isn't

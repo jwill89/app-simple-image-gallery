@@ -76,16 +76,16 @@ Nobody edits these files on the droplet: the next deploy replaces them. A change
 
 | What | How | Where | Kept |
 | --- | --- | --- | --- |
-| The database, daily | `gallery-backup.timer` (installed by the deploy's `Install-BackupTimer`), 10:00 UTC, as `<service user>`: `VACUUM INTO`, `PRAGMA integrity_check`, gzip | `<web root>/db/backups/gallery-YYYY-MM-DD.db.gz` | 28 days |
+| The database, daily | `gallery-backup.timer` (installed by the deploy's `Install-BackupTimer`), 10:00 UTC, as `<service user>`: `VACUUM INTO`, `PRAGMA integrity_check`, gzip | `<web root>/db/backups/gallery-YYYY-MM-DD.db.gz` | 3 days |
 | The database, before each deploy's migration | `Backup-RemoteDatabase`: `sqlite3 .backup`, checked, gzip | `<web root>/db/.backups/gallery-<UTC time>.db.gz` | the newest 5 |
-| The database, off the host | each deploy's `Copy-LiveDatabase`, unless `-NoDbPull` | the file `backend/.env`'s `DB_DATABASE` names on the dev machine | the 3 previous copies |
-| The originals and the ingest folder | each deploy's `Sync-LiveFolder` (new and changed files only, the thumbnails left out), unless `-NoDbPull` | `devdata\media` in the dev machine's checkout, git-ignored | one copy; a file deleted on the host stays in it |
 
-A host-only folder up to 250 MB is archived on the host daily (`Install-BackupTimer -Folder`); a larger one is copied to the dev machine instead.
+Older copies of the database, and the media (the originals and the ingest folder), come from the owner's own copy off the host. A deploy copies nothing off it.
+
+A host-only folder up to 250 MB is archived on the host daily (`Install-BackupTimer -Folder`); a larger one is only in the copy off the host.
 
 | Folder | Size, measured 2026-11-16 | Kind |
 | --- | --- | --- |
-| `<web root>/media/full` | 9.4 GB, 5372 files | host-only, over 250 MB: the `devdata\media` copy |
+| `<web root>/media/full` | 9.4 GB, 5372 files | host-only, over 250 MB: the owner's own copy off the host |
 | `<web root>/media`, its top (the ingest folder) | 0 files | host-only while a file waits for the midnight ingest: in the same copy |
 | `<web root>/media/thumbs` | 98 MB, 10718 files | not host-only: `php artisan gallery:regenerate thumbnails` rebuilds it |
 | `<web root>/dupes` | 41 KB, 280 files | not host-only: a scan writes its report again from the database |
@@ -94,7 +94,7 @@ The database was 22 MB, its daily copies 52 MB and the deploy's snapshots 46 MB 
 
 ## Restore steps
 
-The database, from a daily copy (or a deploy snapshot in `db/.backups/`, the same way):
+The database, from a daily copy (or a deploy snapshot in `db/.backups/`, or an older daily copy from the owner's own copy off the host, put in `db/backups/` first, the same way):
 
 ```bash
 cd <web root>
@@ -106,12 +106,12 @@ systemctl start gallery-queue
 sudo -u '<service user>' php artisan up
 ```
 
-The originals, from `devdata\media` on the dev machine. Pack and send them on the deploy's connection (PowerShell, from the checkout):
+The originals, from the owner's own copy off the host: put its `media` folder, with `full/` in it, in an empty folder on the dev machine, `<restore folder>` below. Pack and send it on the deploy's connection (PowerShell, from the checkout):
 
 ```powershell
 Import-Module .\shared\deploy\pwsh\SharedDeploy.psd1
 $s = Resolve-DeploySetting -ConfigPath .\scripts\deploy.config.ps1 -Value @{} -Required VpsHost, VpsUser, KeyPath
-& (Resolve-TarTool) --format=pax --exclude=.shared-deploy-sync -czf media-restore.tar.gz -C devdata media
+& (Resolve-TarTool) --format=pax -czf media-restore.tar.gz -C '<restore folder>' media
 $null = $s | Open-DeployConnection
 try { $null = Invoke-Upload -Path media-restore.tar.gz -Destination 'media-restore.tar.gz' } finally { Close-DeployConnection }
 ```
@@ -140,10 +140,29 @@ The owner decided on 2026-11-15 that no drill is run on the host. When one is wa
 
 1. Fetch the newest daily copy (`ls <web root>/db/backups | tail -n 1` on the host) with `Get-File '<web root>/db/backups/gallery-YYYY-MM-DD.db.gz' "$env:TEMP\drill\gallery.db.gz"` on a deploy connection, opened as in Restore steps.
 2. Decompress it (`gunzip -k`, in WSL or Git Bash). `sqlite3 gallery.db 'pragma integrity_check'` prints `ok`, and `select count(*) from media` matches `https://gallery.mathdad.me/api/media/count`, less what was added since that day.
-3. Count `devdata\media\full`'s files against the host's `find <web root>/media/full -type f | wc -l`, and compare three files' `Get-FileHash` with the host's `sha256sum <web root>/media/full/<name>`.
+3. Count the files of `media/full` in the owner's own copy off the host against the host's `find <web root>/media/full -type f | wc -l`, and compare three files' `Get-FileHash` with the host's `sha256sum <web root>/media/full/<name>`.
 4. Write the date here.
 
 Last drill on the host: none, by the owner's decision of 2026-11-15.
+
+## Looking into a live problem
+
+Development runs on made-up data (`task db:seed`). For a problem only the live data shows, `task db:pull` takes a copy of the database on the host, clears its secrets there (`scripts/blank-live-copy.sql`: sessions, passwords, remember tokens, passkeys and queued jobs) and downloads it to `<temp folder>\live-copies\Simple Image Gallery\gallery.db`. It still holds the accounts' names, lists and searches, so it stays in that folder, and goes as soon as the problem is understood.
+
+To run the gallery on it, in a terminal of its own, from `backend/`:
+
+```powershell
+$copy = Join-Path $env:TEMP 'live-copies\Simple Image Gallery'
+$env:DB_DATABASE = "$copy\gallery.db"
+# Media and reports of its own, and no cached answer left behind in storage/.
+$env:GALLERY_MEDIA_PATH = "$copy\media"
+$env:GALLERY_DUPES_PATH = "$copy\dupes"
+$env:CACHE_STORE = 'array'
+php artisan gallery:user <name> --password   # nobody's password works on the copy: give an account one
+php artisan serve --no-reload                # so that the server takes these settings over .env's
+```
+
+`task dev` in another terminal serves the pages on it, with `GALLERY_BACKEND_URL` set to `http://127.0.0.1:8000`. The pictures aren't part of the copy, so the cards show the placeholder. Stop the server before `task db:clean`, which deletes the whole folder.
 
 ## Production-only checks
 
@@ -288,8 +307,7 @@ The API moves to 8.0.0 (its clients change with it, and the SPA ships with it). 
 4. **Push to `main` and let CI tag the release, then `task deploy`.** Besides the release:
    - the migrations drop the Slim app's leftover tables (`auth_tokens`, `rate_limits`, `phinx_migrations`) and rewrite the stored times as RFC 3339 text, after the deploy's snapshot;
    - the vhost is replaced (HSTS, the visitor's address from Cloudflare, no folder listings) and Apache reloads;
-   - the cron file and the worker's unit are replaced, and the worker restarts as `<service user>`;
-   - the first copy of the media folder downloads about 9.4 GB into `devdata\media`, so this deploy takes longer.
+   - the cron file and the worker's unit are replaced, and the worker restarts as `<service user>`.
 
 5. **Check it** with the production-only checks above.
 

@@ -27,7 +27,7 @@
       1. Build the frontend (vue-tsc + vite) -> frontend/dist.
       2. Stage and pack the payload, code only, as one archive:
            from backend/  -> app/, bootstrap/ (not its cache), config/, database/
-                             (not a local gallery.db), public/, routes/, artisan,
+                             (not a local database), public/, routes/, artisan,
                              composer.json, composer.lock, openapi.json
            from frontend/ -> dist/* into public/, except index.html, which goes to
                              resources/spa/index.html, where the SPA shell reads it;
@@ -79,17 +79,17 @@
       6. Check the daily backup (Install-BackupTimer): a systemd timer that runs as
          the site's account at 10:00 UTC and copies the database with VACUUM INTO to
          db/backups/gallery-YYYY-MM-DD.db.gz, integrity-checked and compressed, keeping
-         28 days. Those sit apart from step 4's snapshots in db/.backups/. If the timer
+         3 days. Those sit apart from step 4's snapshots in db/.backups/. If the timer
          is already as it should be, nothing changes; if it is new or changed, it runs
          once first, and a failed run puts the previous timer back.
-      7. Pull a copy of the live database to the local one backend/.env names
-         (DB_DATABASE), keeping the three previous local copies, and bring the copy of
-         the media folder in devdata/media up to date, fetching only what is new or
-         changed (Sync-LiveFolder; the thumbnails, which the gallery rebuilds, are left
-         out)                                                       (skip with -NoDbPull).
-         The database pull is skipped, with a warning, while the local database is in use.
-    Steps 6 and 7 run only once the site checks pass, so a deploy that rolled back
-    changes neither.
+         This runs only once the site checks pass, so a deploy that rolled back doesn't
+         change it.
+
+    A deploy fetches none of the live data. -PullDb does, to look into a problem nothing
+    else shows, and deploys nothing: SharedDeploy's Copy-LiveDatabase takes a snapshot of
+    the database on the host, clears its secrets there with scripts/blank-live-copy.sql,
+    and downloads it into this user's temp folder, outside the repo. task db:clean
+    deletes it.
 
     The first deploy to a new WebRoot needs its .env created there first, since the
     archive never carries one (it holds the app key, the database path and the
@@ -137,9 +137,10 @@
     Don't run database migrations on the host.
 .PARAMETER NoBackup
     Don't keep the previous code, vhost, pool, unit and cron file once the deploy succeeds (they are still put back on a failure), or snapshot the database. The daily backup is unaffected.
-.PARAMETER NoDbPull
-    Don't pull a copy of the live database, or bring the copy of the media folder up to date.
-
+.PARAMETER PullDb
+    Deploy nothing: fetch a copy of the live database, its secrets cleared on the host first,
+    into live-copies/<this folder's name> in this user's temp folder, replacing the one before
+    it. It needs no release, build or clean tree. task db:pull runs it.
 .PARAMETER Preview
     Deploy the working tree as it is, uncommitted changes included, stamped
     preview-<date-time>. Without it the deploy ships only the newest release.
@@ -150,6 +151,8 @@
     .\scripts\deploy.ps1 -Force                # the release again, though the host runs it
 .EXAMPLE
     .\scripts\deploy.ps1 -SkipMigrate -SkipComposer   # code-only push
+.EXAMPLE
+    .\scripts\deploy.ps1 -PullDb               # a copy of the live database, and no deploy
 #>
 [CmdletBinding()]
 param(
@@ -171,7 +174,7 @@ param(
     [switch]$SkipComposer,
     [switch]$SkipMigrate,
     [switch]$NoBackup,
-    [switch]$NoDbPull,
+    [switch]$PullDb,
     [switch]$Preview
 )
 
@@ -200,23 +203,28 @@ $repoRoot = Split-Path $PSScriptRoot -Parent
 # What the host records as running, for the next deploy to compare with.
 $record = 'gallery'
 
-# The local database the pull refreshes: the one backend/.env names, which the app reads.
-# backend/database/gallery.db is gitignored for it, and the deploy never packs it. The
-# .env is this checkout's: a release's own checkout has none.
-$devDatabase = $null
-if (-not $NoDbPull) {
-    $envPath = Join-Path $repoRoot 'backend/.env'
-    $line = if (Test-Path -LiteralPath $envPath) { Get-Content -LiteralPath $envPath | Where-Object { $_ -match '^DB_DATABASE=' } | Select-Object -First 1 }
-    $value = if ($line) { ($line -replace '^DB_DATABASE=', '').Trim() -replace '^["'']|["'']$', '' }
-    if ($value -and [IO.Path]::IsPathRooted($value)) {
-        $devDatabase = $value
-    } else {
-        Write-Warning 'backend/.env names no absolute DB_DATABASE, so the live database will not be pulled. Point it at backend/database/gallery.db to have each deploy refresh that copy.'
-    }
+# The live database: the one the host's .env names. Needs the connection open.
+function Get-LiveDatabase {
+    $line = Invoke-Remote (Format-RemoteScript -Value @{ ENV = "$webRoot/.env" } -Template @'
+echo "database=$(grep -E '^DB_DATABASE=' '__ENV__' | head -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//')"
+'@) | Where-Object { $_ -match '^database=.' } | Select-Object -First 1
+    if ($line) { $line -replace '^database=', '' }
 }
-# The media folder's copy: the files the host alone holds (the originals in full/ and any
-# file waiting at the top for the nightly ingest), git-ignored.
-$devMedia = Join-Path $repoRoot 'devdata\media'
+
+if ($PullDb) {
+    $blank = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'blank-live-copy.sql')
+    try {
+        $null = $settings | Open-DeployConnection
+        $database = Get-LiveDatabase
+        if (-not $database) { throw "$webRoot/.env names no DB_DATABASE, so there is no database to copy." }
+        # The snapshot is made as the site's account, so anything sqlite3 leaves in the
+        # database's folder is its.
+        $null = Copy-LiveDatabase -Database $database -Project $repoRoot -Owner $serviceUser -Blank $blank
+    } finally {
+        Close-DeployConnection
+    }
+    return
+}
 
 # The code, by its top-level entries: what the archive carries, and vendor/, which the
 # host builds beside it. The new set is built whole and swapped in by renames, so the
@@ -457,7 +465,7 @@ try {
         # What a local run leaves behind: cached config and package lists (they name
         # dev packages the host doesn't install), a local database, the media link.
         Get-ChildItem (Join-Path $stage 'bootstrap/cache') -Filter '*.php' | Remove-Item -Force
-        Get-ChildItem (Join-Path $stage 'database') -Filter 'gallery.db*' | Remove-Item -Force
+        Get-ChildItem (Join-Path $stage 'database') -File | Where-Object { $_.Name -match '^gallery\.db|\.sqlite' } | Remove-Item -Force
         foreach ($link in @('public/media', 'public/storage')) {
             $path = Join-Path $stage $link
             if (Test-Path $path) { Remove-Item $path -Recurse -Force }
@@ -507,35 +515,16 @@ try {
     # Only a deploy that stayed is recorded; a preview's stamp makes the next release go out.
     Set-DeployedRelease -Name $record -Release $version
 
-    # From here the new code is live and stays; these keep the data safe. The live database
-    # and media folder are the ones the host's .env names.
-    $hostPaths = @{}
-    Invoke-Remote (Format-RemoteScript -Value @{ ENV = "$webRoot/.env" } -Template @'
-env_value() { grep -E "^$1=" '__ENV__' | head -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//'; }
-echo "database=$(env_value DB_DATABASE)"
-echo "media=$(env_value GALLERY_MEDIA_PATH)"
-'@) | ForEach-Object { if ($_ -match '^(database|media)=(.*)$') { $hostPaths[$Matches[1]] = $Matches[2] } }
-    $database = $hostPaths['database']
-    $media = if ($hostPaths['media']) { $hostPaths['media'] } else { "$webRoot/storage/app/media" }
+    # From here the new code is live and stays.
+    $database = Get-LiveDatabase
     if (-not $database) { throw "The Gallery is deployed and live, but $webRoot/.env names no DB_DATABASE, so its daily backup was not checked." }
 
     # The daily copies go in db/backups/, apart from the deploy's snapshots in db/.backups/.
     Write-Step 'Checking the daily backup...'
     try {
-        Install-BackupTimer -Name 'gallery' -Database $database -Owner $serviceUser -Description 'Gallery daily database backup'
+        Install-BackupTimer -Name 'gallery' -Database $database -Owner $serviceUser -Description 'Gallery daily database backup' -Keep 3
     } catch {
         throw "The Gallery is deployed and live, but its daily backup is not: $($_.Exception.Message)"
-    }
-
-    if (-not $NoDbPull) {
-        if ($devDatabase) { $null = Copy-LiveDatabase -Database $database -Destination $devDatabase }
-        # The originals are too large to archive on the droplet, so their one copy off it
-        # is this one; the thumbnails are rebuilt from them (gallery:regenerate thumbnails).
-        try {
-            $null = Sync-LiveFolder -Folder $media -Destination $devMedia -Owner $serviceUser -Exclude 'thumbs'
-        } catch {
-            throw "The Gallery is deployed and live and its database backed up, but the media copy in devdata\media is not up to date: $($_.Exception.Message)"
-        }
     }
 } finally {
     Close-DeployConnection

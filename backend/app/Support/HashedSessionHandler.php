@@ -10,10 +10,10 @@ use Override;
 use SessionHandlerInterface;
 
 /**
- * Stores each session under the SHA-256 of its id, so the sessions table, its
- * backups and the copy of the live database a deploy pulls to a dev machine
- * hold nothing that is a session id. The id is 40 random characters, so no
- * salt is needed. The cookie carries the id itself, encrypted.
+ * Stores each session under the SHA-256 of its id, so the sessions table and
+ * its backups hold nothing that is a session id. The id is 40 random
+ * characters, so no salt is needed. The cookie carries the id itself,
+ * encrypted.
  *
  * It wraps Laravel's database handler instead of extending it: that handler's
  * write() calls its own read(), which an override would hash a second time.

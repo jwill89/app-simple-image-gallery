@@ -10,12 +10,10 @@ and conventions are in [AGENTS.md](../AGENTS.md).
 
 ```bash
 composer setup            # install, create .env from .env.example, generate APP_KEY
+php artisan db:seed       # make the database and fill it with made-up data (= task db:seed)
 ```
 
-Then set `DB_DATABASE` in `.env` to an absolute path to a copy of the gallery database,
-never a database another app is using. `database/gallery.db` is gitignored for that
-purpose. Each `task deploy` refreshes the copy `DB_DATABASE` names from the live database,
-keeping the three previous ones beside it, unless run with `-NoDbPull`. Fill in the `GALLERY_*` values; `.env.example` says what each is.
+Fill in the `GALLERY_*` values between the two; `.env.example` says what each is. The database is `database/database.sqlite` unless `DB_DATABASE` in `.env` names another, by its absolute path (`database/gallery.db` is gitignored too), and never one another app is using. The seed draws its own pictures into the media folder, links `public/media` to it, and prints how to sign in. It refuses, changing nothing, when the database or the media folder already holds anything: move that away first, or name others in `.env`.
 
 Every path outside `/api` is the SPA shell (`SpaController`): the built `index.html` with
 the page's link-preview tags. It reads `resources/spa/index.html`, which the deploy copies

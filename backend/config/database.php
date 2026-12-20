@@ -46,6 +46,9 @@ return [
                 'cache_size' => -20000,
                 'temp_store' => 'memory',
                 'mmap_size' => 268435456,
+                // A function named in the file's own schema (a view, a trigger, a CHECK)
+                // runs only if it is harmless, so a tampered file can't run code here.
+                'trusted_schema' => 'off',
             ],
             'transaction_mode' => 'DEFERRED',
         ],

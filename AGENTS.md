@@ -93,9 +93,10 @@ SaaS. Key features:
 │   │   └── Providers/AppServiceProvider.php  # rate limiters, CORS origins, the media link, unwrapped resources
 │   ├── bootstrap/app.php        # Middleware stack and exception rendering
 │   ├── config/gallery.php       # Every gallery setting, read from .env (code never calls env())
-│   ├── config/hashing.php       # Passwords: argon2id at 64 MiB, one pass, four lanes
+│   ├── config/hashing.php       # Passwords: argon2id at 64 MiB, three passes, four lanes
 │   ├── config/session.php       # Sessions: the database driver, the __Host- cookie name
 │   ├── database/migrations/     # The schema; the baseline is the Slim app's, created only where missing
+│   ├── database/seeders/        # `task db:seed`: a local database of made-up data, the pictures drawn by Painter (§3)
 │   ├── routes/
 │   │   ├── api.php              # Every /api route: public, then any account's, then the admin's
 │   │   ├── web.php              # The SPA shell's fallback route: everything outside /api
@@ -166,8 +167,8 @@ SaaS. Key features:
 ├── docs/ops.md                # The live site's runbook: host setup, backups and restores, checks, upgrades, rollback, logs
 ├── docs/decisions.md          # Dated decisions, the accessibility exceptions among them
 ├── docs/laravel-migration.md  # How the backend moved from Slim to Laravel: phases, contract changes, deployment
-├── scripts/                   # Dev-only: deploy.ps1 (shared SharedDeploy module, PuTTY plink → droplet) + config template
-└── devdata/                   # Git-ignored: the dev machine's copy of the live media folder, which each deploy updates
+└── scripts/                   # Dev-only: deploy.ps1 (shared SharedDeploy module, PuTTY plink → droplet) + config template;
+                               #   blank-live-copy.sql, which clears a pulled database's secrets (§3, Deploy)
 ```
 
 ### Layering convention (backend)
@@ -201,12 +202,11 @@ search's `HAVING`, the implication walk) bind their values.
 ```bash
 cd backend
 composer setup        # install, create .env from .env.example, generate APP_KEY
-# set DB_DATABASE in .env to an absolute path to a copy of the gallery database
-php artisan migrate
+php artisan db:seed   # a local database of made-up data (= task db:seed)
 composer dev          # php artisan serve, on http://localhost:8000
 ```
 
-What to install first is in [README.md's Requirements](README.md#requirements). Fill in the `GALLERY_*` settings as `.env.example` describes, and make yourself an admin with `php artisan gallery:user <name> --admin`. The Vite dev server proxies `/api` and the media files (`/media/full`, `/media/thumbs`) to `http://localhost` (`frontend/vite.config.ts`), so serve the backend there, or set `GALLERY_BACKEND_URL` to `php artisan serve`'s address (`http://127.0.0.1:8000`) before `npm run dev`. The SPA's own pages under `/media` stay with Vite. The dev server's origin, `http://localhost:5173`, must be in `GALLERY_ALLOWED_ORIGINS` for any write.
+What to install first is in [README.md's Requirements](README.md#requirements). Fill in the `GALLERY_*` settings as `.env.example` describes. The Vite dev server proxies `/api` and the media files (`/media/full`, `/media/thumbs`) to `http://localhost` (`frontend/vite.config.ts`), so serve the backend there, or set `GALLERY_BACKEND_URL` to `php artisan serve`'s address (`http://127.0.0.1:8000`) before `npm run dev`. The SPA's own pages under `/media` stay with Vite. The dev server's origin, `http://localhost:5173`, must be in `GALLERY_ALLOWED_ORIGINS` for any write.
 
 The checks CI runs, from `backend/`:
 
@@ -222,6 +222,8 @@ composer docs:check      # regenerate openapi.json; fails if it differs from git
 `task lint`, `task test` and `task check` (everything CI runs) do the same from the repo root.
 
 ### Database
+
+**A local database is made-up data.** `task db:seed` (`DatabaseSeeder`) makes the file `DB_DATABASE` names, migrates it, and fills it so that every page has something to show: pictures it draws itself (`Painter`) and puts through the app's own ingest, tags, implications, import rules, a duplicate report, and accounts with their lists and searches. It links `public/media` to the media folder and prints how to sign in. The random seed is fixed, so every run makes the same data. It refuses, changing nothing, when the database holds any row or the media or reports folder any file, and wherever `APP_ENV` isn't `local`, even with `--force`, since a deploy ships it. The pictures' fingerprints take most of its half minute. Without ffmpeg it draws the thumbnails with GD. A new page or field gets something in it there, and `DatabaseSeederTest` holds the counts. For an empty database instead, `php artisan migrate`, `php artisan storage:link`, then `php artisan gallery:user <name> --admin` for an admin.
 
 **Laravel migrations (`backend/database/migrations/`) are the schema.** The baseline, `0001_01_01_000000_create_gallery_tables`, creates each gallery table only where it is missing: on a fresh database it builds the schema, and on the live one (built by the Slim app's Phinx migrations) it does nothing. Change the schema by **adding a migration** (`php artisan make:migration <name>`).
 
@@ -302,7 +304,9 @@ It ships only a release: the newest tag CI made for `frontend/package.json`'s ve
 5. stops the worker, then runs as the site's account `php artisan migrate --force` (first, since the new code needs its tables before it can serve a request), `package:discover` and `optimize --except=views`; `bootstrap/cache` is the account's only while they run, then root's again, readable by the account alone, since the cached config holds `.env`'s secrets and the app runs what is in it;
 6. installs the PHP-FPM pool, the worker's unit and the scheduler's cron file where they differ (`Install-HostConfig`, keeping the previous copies in `/var/lib/shared-deploy/gallery`), restarts the worker on the new code and requires it to stay up; if it doesn't, the files and the code go back and the worker restarts on the previous code. Apache reloads if the vhost changed.
 
-Then, from your machine through Cloudflare, it checks `/api/media/count` and that `/` names this build's entry script (`Invoke-SmokeCheck -EntryScript`). If either fails, the previous code, vhost, pool, unit and cron file go back (`Restore-RemoteItemSet`, `Restore-HostConfig`; the database stays as it is), unless `-NoBackup` left nothing to go back to. Once they pass, it keeps the daily database backup installed (`Install-BackupTimer`), pulls a copy of the live database to the local one `backend/.env` names, and brings the dev machine's copy of the media folder up to date in `devdata\media` (`Sync-LiveFolder`, the thumbnails left out); `-NoDbPull` skips both. What each backup holds, where it is and how it comes back is in [docs/ops.md](docs/ops.md).
+Then, from your machine through Cloudflare, it checks `/api/media/count` and that `/` names this build's entry script (`Invoke-SmokeCheck -EntryScript`). If either fails, the previous code, vhost, pool, unit and cron file go back (`Restore-RemoteItemSet`, `Restore-HostConfig`; the database stays as it is), unless `-NoBackup` left nothing to go back to. Once they pass, it keeps the daily database backup installed (`Install-BackupTimer`, 3 days). What each backup holds, where it is and how it comes back is in [docs/ops.md](docs/ops.md).
+
+**The live data stays on the host.** Development runs on made-up data (Database, above), and a deploy fetches neither the database nor the media. For a problem nothing else shows, `task db:pull` (`deploy.ps1 -PullDb`, which deploys nothing) fetches a copy of the database whose secrets `scripts/blank-live-copy.sql` cleared on the host first, into the temp folder and never the repo, and `task db:clean` deletes it; ops.md (Looking into a live problem) says how to run the gallery on it. A column that could sign someone in or be used against another service is cleared in that file: `BlankLiveCopyTest` fails when a new one whose name says so is neither cleared nor on its short list of reasons.
 
 **The server files** are `deploy/apache-vhost.conf`, `php-fpm.conf` (the site's PHP-FPM pool), `gallery-queue.service` and `gallery-scheduler.cron` (`/etc/cron.d/gallery-scheduler`). Their host values are placeholders (`__WEB_ROOT__`, `__SERVICE_USER__`, `__CERT_NAME__`, …), so nothing about the host's layout is in the repo. The vhost is one file for the site, `sites-available/<ServerName>.conf`, holding the port-80 redirect and the https site, with HSTS and the visitor's address taken from Cloudflare by `mod_remoteip`. SharedDeploy disables every other enabled site serving the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config, and puts everything back on a rollback. Nobody edits any of them on the host: a change goes into the template and ships with the next deploy ([docs/ops.md](docs/ops.md), The server files).
 
@@ -312,7 +316,7 @@ Then, from your machine through Cloudflare, it checks `/api/media/count` and tha
 
 Why the deploy builds beside the live code: until 2026-11-03 it deleted the code and unpacked the new code over the live folder, then ran Composer, the migration and `optimize`. For those 10–20 s every request failed: `bootstrap/cache` belonged to root, so Laravel couldn't boot, and its error page then died on `Target class [view] does not exist`. `public/media` was missing too, so thumbnail requests fell through to Laravel. A single deploy logged 75 fatal errors.
 
-It holds one SSH connection for the whole run (plink `-share`), to respect the droplet's `ufw limit ssh`, and opens another only if that one drops or for an upload or download of 1 MB or more (the archive, the database, the media sync's batches), which takes a connection of its own for speed; the module opens at most four in any 30 seconds.
+It holds one SSH connection for the whole run (plink `-share`), to respect the droplet's `ufw limit ssh`, and opens another only if that one drops or for an upload or download of 1 MB or more (the archive, a `-PullDb` copy), which takes a connection of its own for speed; the module opens at most four in any 30 seconds.
 
 Everything for the gallery lives in its web root on the droplet, `<web root>` below (the `WebRoot` setting):
 
@@ -517,7 +521,7 @@ Keep these invariants when editing auth or routes:
   table, stored under the SHA-256 of the session id (`HashedSessionHandler`, registered over
   Laravel's `database` driver in `AppServiceProvider`), so a copy of the database holds no session
   id; every API request writes its row. There are no bearer tokens: a script can't sign in.
-- **Passwords** are argon2id at 64 MiB, one pass, four lanes (`config/hashing.php`; PHP's argon2
+- **Passwords** are argon2id at 64 MiB, three passes, four lanes (`config/hashing.php`; PHP's argon2
   from libsodium has one lane, and the stored hash then says `p=1`). The sign-in that proves a
   password replaces a hash made with other settings (`AuthController::login`, then
   `User::rehashPassword()`, which keeps the remember token); the account's other browsers sign
@@ -714,7 +718,7 @@ Keep these invariants when editing auth or routes:
   group**, or it serves stale data for up to the TTL. Deploys don't clear the cache: entries
   expire within a minute anyway, and a clear would also drop the rate limiter's counts and the
   queue's unique locks.
-- **SQLite**'s connection settings are in `config/database.php`. One queue worker keeps writers few.
+- **SQLite**'s connection settings are in `config/database.php`, for requests, the worker and artisan alike, `trusted_schema=off` among them, so nothing in the schema (a trigger, a view, a default) can call a function that isn't known to be safe. One queue worker keeps writers few.
   Every signed-in API request writes its session row, so a write transaction held open for seconds
   (a job, a command) holds those requests behind it, and one held past `busy_timeout` (5 s) fails them: keep
   write transactions short, and don't wrap a long job's work in one.
@@ -890,7 +894,7 @@ Keep these invariants when editing auth or routes:
   distances mean nothing. Hashing is pinned to GD because the hash otherwise depends on whether
   Imagick is loaded. A fingerprint that can't be recomputed is cleared rather than kept, so a
   failure drops that image from the scan instead of leaving a stale-format hash in it.
-- **`config.platform.php` in `backend/composer.json` is the droplet's PHP**, 8.5.12 as of 2026-11.
+- **`config.platform.php` in `backend/composer.json` is the droplet's PHP**, 8.5.14 as of 2026-12.
 - **Converting a file's line endings does *not* fix line endings already escaped inside a generated artifact.** `openapi.json` once carried `\r\n` inside descriptions taken from docblocks, and needed `composer docs` to clear (the `OpenApiSpecTest` catches this).
 - **Do not upgrade to TypeScript 7 yet.** TS 7 is the native port and removed the `./lib/tsc`
   subpath from its package `exports`. `vue-tsc` resolves that path directly and exits with
@@ -963,8 +967,7 @@ in `routes/console.php`. Writing through the models clears the cached reads it c
 
 ### A new frontend page
 
-Create a view in `views/`, add a lazy route with `meta.title` in `router/index.ts`, fetch via
-`useApi`/a composable, and link it from `AppNavbar.vue`.
+Create a view in `views/`, add a lazy route with `meta.title` in `router/index.ts`, fetch via `useApi`/a composable, and link it from `AppNavbar.vue`. Give it something to show in `DatabaseSeeder` (§3, Database).
 
 ---
 

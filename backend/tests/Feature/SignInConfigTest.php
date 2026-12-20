@@ -109,11 +109,11 @@ it('takes the cookie name from SESSION_COOKIE when it is set', function (): void
     expect(sessionConfig('https://gallery.test', ['SESSION_COOKIE' => 'mine'])['cookie'])->toBe('mine');
 });
 
-it('hashes passwords with argon2id at 64 MiB, one pass and four lanes unless the tests lower it', function (): void {
+it('hashes passwords with argon2id at 64 MiB, three passes and four lanes unless the tests lower it', function (): void {
     $config = configFile('hashing.php', ['ARGON_MEMORY' => null, 'ARGON_TIME' => null, 'ARGON_THREADS' => null]);
 
     expect($config['driver'])->toBe('argon2id')
-        ->and($config['argon'])->toBe(['memory' => 65536, 'time' => 1, 'threads' => 4, 'verify' => false]);
+        ->and($config['argon'])->toBe(['memory' => 65536, 'time' => 3, 'threads' => 4, 'verify' => false]);
 
     $hash = new Argon2IdHasher($config['argon'] ?? [])->make('long-enough');
     $options = password_get_info($hash)['options'];
@@ -121,6 +121,6 @@ it('hashes passwords with argon2id at 64 MiB, one pass and four lanes unless the
     // Four lanes, or one where PHP's argon2 comes from libsodium, which has no more.
     expect($hash)->toStartWith('$argon2id$v=19$')
         ->and($options['memory_cost'])->toBe(65536)
-        ->and($options['time_cost'])->toBe(1)
+        ->and($options['time_cost'])->toBe(3)
         ->and($options['threads'])->toBeIn([1, 4]);
 });

@@ -31,6 +31,22 @@ tasks:
     cmds:
       - composer dev
 
+  db:seed:
+    desc: Fill a new local database with made-up data and print how to sign in; refused when it already holds any
+    dir: backend
+    cmds:
+      - php artisan db:seed
+
+  db:pull:
+    desc: Fetch a copy of the live database into the temp folder, its secrets cleared on the host first, to look into a live problem
+    cmds:
+      - task: shared:db:pull
+
+  db:clean:
+    desc: Delete the copy db:pull fetched
+    cmds:
+      - task: shared:db:clean
+
   gen:
     desc: Regenerate backend/openapi.json from the PHP attributes, then the frontend's API types from it
     cmds:

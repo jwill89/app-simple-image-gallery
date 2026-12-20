@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.5.2] - 2026-12-19
+
+### Changed
+
+- The server keeps three days of daily database backups instead of 28. Older ones are kept off the server.
+
+### Fixed
+
+- Moving through a page by keyboard, a message no longer covers the button or field in focus.
+
+### Security
+
+- A deploy no longer copies the live database and the media to the developer's machine, and the gallery is developed on made-up data. A copy taken to look into a problem has its passwords, passkeys and sign-ins cleared before it leaves the server.
+- Passwords are hashed with three passes instead of one, so a stolen hash takes three times the work to guess. An account's hash is replaced the next time it signs in with its password.
+
 ## [8.5.1] - 2026-12-18
 
 ### Security
@@ -510,7 +525,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.1...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.2...HEAD
+[8.5.2]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.1...v8.5.2
 [8.5.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.0...v8.5.1
 [8.5.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.4.0...v8.5.0
 [8.4.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.3.0...v8.4.0

@@ -8,9 +8,9 @@
 /scripts/*
 !/scripts/deploy.ps1
 !/scripts/deploy.config.example.ps1
+!/scripts/blank-live-copy.sql
 
-# Copies of the live data each deploy brings to this machine (deploy.ps1): the
-# media folder's originals. They hold live files, so they never leave it.
+# A copy of the live media folder may sit here. Its files never leave this machine.
 /devdata/
 
 # ── Backend (Laravel) ─────────────────────────────────────────────────────────
