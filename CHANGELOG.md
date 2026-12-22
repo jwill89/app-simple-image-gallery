@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.5.3] - 2026-12-20
+
+### Security
+
+- The gallery's answers no longer name PHP or its version.
+- Each deploy ends by checking that the gallery's code still belongs to root and its settings, database and stored files are closed to the server's other accounts, and says what to fix if either has drifted.
+
 ## [8.5.2] - 2026-12-19
 
 ### Changed
@@ -525,7 +532,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.2...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.3...HEAD
+[8.5.3]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.2...v8.5.3
 [8.5.2]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.1...v8.5.2
 [8.5.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.0...v8.5.1
 [8.5.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.4.0...v8.5.0

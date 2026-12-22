@@ -2,6 +2,7 @@
 /// <reference lib="dom" />
 import { test as base, expect, type Page } from '@playwright/test'
 import { WCAG_22_AA, axeViolations } from '@jwill89/test-a11y'
+import { watchSecurity } from '../../shared/test/e2e/security.js'
 import { SITE_URL, THUMBNAIL } from './env.ts'
 
 /**
@@ -32,9 +33,16 @@ interface Policy {
  * Playwright's test, with every media file a page loads answered here by one of the
  * fixture's thumbnails: the cards and the lightbox render, and the server is left with
  * the pages, the build's files and the API. Each test fails on an uncaught error in the
- * page, or on anything the Content-Security-Policy refuses.
+ * page, or on anything the Content-Security-Policy refuses. Every answer from the site is
+ * held to the shared security check too: its headers, what it names of the server, and
+ * its cookies.
  */
-export const test = base.extend<{ mediaFiles: undefined; policy: Policy; pageErrors: undefined }>({
+export const test = base.extend<{
+  mediaFiles: undefined
+  policy: Policy
+  pageErrors: undefined
+  security: undefined
+}>({
   mediaFiles: [
     async ({ page }, use) => {
       await page.route(/\/media\/(full|thumbs)\//, (route) =>
@@ -79,6 +87,14 @@ export const test = base.extend<{ mediaFiles: undefined; policy: Policy; pageErr
       page.on('pageerror', (error) => errors.push(error.message))
       await use(undefined)
       expect(errors, 'uncaught in the page').toEqual([])
+    },
+    { auto: true },
+  ],
+  security: [
+    async ({ page, baseURL }, use) => {
+      const watch = watchSecurity(page, { origin: baseURL })
+      await use(undefined)
+      expect(await watch.problems()).toEqual([])
     },
     { auto: true },
   ],

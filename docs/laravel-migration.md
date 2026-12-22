@@ -418,7 +418,7 @@ Progress:
   changed to use what Laravel offers. What changed and why is under API 5 below. The API version is
   `5.0.0`; the replay pins `api_version` to `4.0.0`, as it pins the app version, since the
   recordings were made against API 4.
-- **The Slim tables go in 8.0.0** (2026-11-15): a migration drops `auth_tokens`, `rate_limits` and `phinx_migrations` where they exist. `slim-rollback/` and `backups/rollback-vhosts/` were deleted from the droplet on 2026-11-16, so the steps back in `backups/ROLLBACK.txt` no longer apply. That finishes Phase 8.
+- **The Slim tables go in 8.0.0** (2026-11-15): a migration drops `auth_tokens`, `rate_limits` and `phinx_migrations` where they exist. `slim-rollback/` and `backups/rollback-vhosts/` were deleted from the droplet on 2026-11-16, so the steps back in `backups/ROLLBACK.txt` no longer apply. That finishes Phase 8. The rest of `backups/` was deleted on 2026-12-20.
 
 ## Deployment
 
@@ -434,7 +434,7 @@ Everything for the gallery lives in its domain folder, as every site on the drop
 | `public/` | Apache's DocumentRoot: `index.php`, the built SPA assets, and the `media` link |
 | `.env`, `storage/` | Config and Laravel's runtime files, kept across deploys |
 | `db/`, `media/`, `dupes/` | The data: `gallery.db` (with `.backups/` snapshots), the media files and the ingest folder, the scan reports |
-| `backups/` | The pre-cutover backup and `ROLLBACK.txt`; root-only |
+| `backups/` | The pre-cutover backup and `ROLLBACK.txt`; root-only; deleted 2026-12-20 |
 | `slim-rollback/` | The Slim app as it last ran, with links to `../db`, `../media` and `../dupes`; deleted 2026-11-16 |
 
 ### First cutover
@@ -475,8 +475,8 @@ Phase 8's progress; the layout above is the result.
   which PHP-FPM reads. `.htaccess` keeps them for mod_php inside `<IfModule php_module>`: without
   mod_php, a bare `php_value` makes Apache answer every request with a 500. PHP's errors still go to
   each vhost's `ErrorLog`, now as `[proxy_fcgi:error] … AH01071: Got error 'PHP message: …'`, with
-  one request's messages on one line, and a copy goes to `/var/log/php8.5-fpm.log`. The way back is
-  in `backups/fpm-switch/ROLLBACK.txt`.
+  one request's messages on one line, and a copy goes to `/var/log/php8.5-fpm.log`. The way back was
+  in `backups/fpm-switch/ROLLBACK.txt`, deleted 2026-12-20.
 - The workers and the scheduler must run as `www-data` so new thumbnails stay owned by Apache's
   user.
 

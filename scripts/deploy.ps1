@@ -12,8 +12,8 @@
     The droplet runs the Laravel app from the gallery's domain folder (WebRoot),
     whose public/ is Apache's DocumentRoot. The database, media and duplicate
     reports sit beside the code in that folder (db/, media/, dupes/, at the paths
-    its .env names), as does backups/. A deploy ships and replaces code only, and
-    never touches those.
+    its .env names). A deploy ships and replaces code only, and never touches
+    those.
 
     What ships is the newest release: the newest tag CI made on main for
     frontend/package.json's version (the tags are fetched first), checked out into a
@@ -84,6 +84,10 @@
          once first, and a failed run puts the previous timer back.
          This runs only once the site checks pass, so a deploy that rolled back doesn't
          change it.
+      7. Check owners and modes (Test-RemotePermission): the code, and every folder above
+         it, the web root among them, must be root's alone, and .env, storage/, db/ and the
+         cached config closed to every account but the site's own. A failure says what to
+         fix; the release stays.
 
     A deploy fetches none of the live data. -PullDb does, to look into a problem nothing
     else shows, and deploys nothing: SharedDeploy's Copy-LiveDatabase takes a snapshot of
@@ -525,6 +529,16 @@ try {
         Install-BackupTimer -Name 'gallery' -Database $database -Owner $serviceUser -Description 'Gallery daily database backup' -Keep 3
     } catch {
         throw "The Gallery is deployed and live, but its daily backup is not: $($_.Exception.Message)"
+    }
+
+    # Owners and modes, so one that drifts shows at the next deploy. media/ is Apache's to
+    # serve, so it is neither.
+    Write-Step 'Checking owners and modes...'
+    try {
+        Test-RemotePermission -RootOwned ($code | ForEach-Object { "$webRoot/$_" }) `
+            -Private "$webRoot/.env", "$webRoot/storage", "$webRoot/db", "$webRoot/bootstrap/cache"
+    } catch {
+        throw "The Gallery is deployed and live, but its owners-and-modes check failed: $($_.Exception.Message)"
     }
 } finally {
     Close-DeployConnection

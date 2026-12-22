@@ -326,7 +326,6 @@ Everything for the gallery lives in its web root on the droplet, `<web root>` be
 | `public/` | Apache's DocumentRoot, the only part served |
 | `.env`, `storage/` | Settings and Laravel's runtime files, kept across deploys |
 | `db/`, `media/`, `dupes/` | The data: `gallery.db` (+ `.backups/`, the deploy's snapshots, and `backups/`, the daily copies), the media and the ingest folder, scan reports |
-| `backups/` | The cutover's backups, `ROLLBACK.txt` (its steps back to the Slim app, deleted 2026-11-16, no longer apply), the PHP-FPM switch's way back (`fpm-switch/`); root-only |
 
 ### Config (`backend/.env`, gitignored; documented in `backend/.env.example`)
 
@@ -538,7 +537,7 @@ Keep these invariants when editing auth or routes:
   `APP_URL`'s host and is checked against `GALLERY_ALLOWED_ORIGINS`. Signing in with one skips
   Turnstile but counts against the login limit; a refused one is `401 PasskeyNotAccepted`.
 - **The Content-Security-Policy** is enforced on every page: `default-src 'self'; script-src 'self' 'nonce-…' https://challenges.cloudflare.com; style-src 'self' 'nonce-…'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; frame-src https://challenges.cloudflare.com`, with a fresh 128-bit nonce on every answer and never `'unsafe-inline'`. The build writes `__CSP_NONCE__` wherever a nonce goes (`html.cspNonce` in `vite.config.ts`: every script and link tag, and a `<meta property="csp-nonce">`), and `SpaController` replaces it; the kit's Turnstile widget reads it back for Cloudflare's script, and `src/csp.ts` gives it, through Reka's `ConfigProvider` at the app's root, to the style elements Reka adds. `/api/docs` has its own policy (Swagger UI's files, `img-src 'self' data:` for its icons). The only other host is Turnstile's, which the privacy page (`/privacy`) names; a new third party is added to the policy, the privacy page and `e2e/privacy.spec.ts` together. `GALLERY_CSP_REPORT_ONLY=true` turns the policy to report-only without a deploy (docs/ops.md, When the policy blocks something).
-- **Only `public/` is served.** `.env`, the code, the data folders and `backups/` sit beside it, out of reach. A path that can only name a file (under `/assets/`, `/api-docs/`, `/media/full/`, `/media/thumbs/`, or a top-level name with a static extension) that isn't there is a 404, from `.htaccess` and again from the fallback route, never the SPA page that Cloudflare would cache as the file; every other path outside `/api` gets the page.
+- **Only `public/` is served.** `.env`, the code and the data folders sit beside it, out of reach. A path that can only name a file (under `/assets/`, `/api-docs/`, `/media/full/`, `/media/thumbs/`, or a top-level name with a static extension) that isn't there is a 404, from `.htaccess` and again from the fallback route, never the SPA page that Cloudflare would cache as the file; every other path outside `/api` gets the page.
 
 ---
 
@@ -734,8 +733,7 @@ Keep these invariants when editing auth or routes:
   asked for at once. The site's PHP-FPM pool runs at most 4
   processes (`deploy/php-fpm.conf`). PHP's errors still go to the vhost's `ErrorLog`, as
   `[proxy_fcgi:error] … AH01071: Got error 'PHP message: …'` (one request's messages on one
-  line), and a copy goes to `/var/log/php8.5-fpm.log`. The way back is in
-  `backups/fpm-switch/ROLLBACK.txt`.
+  line), and a copy goes to `/var/log/php8.5-fpm.log`.
 - **Xdebug is installed on the droplet but switched off** (`phpdismod -v 8.5 xdebug`, 2026-11-03). It had been loaded for every PHP request, and its cost was most of a cached read: `/api/version` took 28 ms with it and 14 ms without. After debugging with it, restart `php8.5-fpm` and the `gallery-queue` worker once it is off again.
 - **The duplicate scan is the heaviest operation** (`gallery:dupes`, or `POST /duplicates/scan`):
   LSH banding → Hamming filter → a comparison of each remaining pair's `@2x` thumbnails (not
@@ -862,7 +860,9 @@ Keep these invariants when editing auth or routes:
   Laravel would use another database. Every main page, the admin's Upload, Duplicates and Users
   among them, must show its data and pass axe at WCAG 2.2 AA and its AAA rules (shared-tooling's
   `test/a11y`, `[...WCAG_22_AA, 'wcag2aaa']`) in both color schemes, every text pair must reach AAA contrast (`contrast.spec.ts`), no page may meet a page error or
-  a CSP refusal, every third party a page loads must be named on the privacy page, a new
+  a CSP refusal, every answer from the site is held to the shared security check
+  (`watchSecurity` in `e2e/fixtures.ts`: its headers, no server version or error detail, safe
+  cookies), every third party a page loads must be named on the privacy page, a new
   account must keep a favorite across a reload, Enter in a tag picker must pick the first match of
   the latest answer, the search bar must show on the media listings alone, the phone's panel of
   places must pass axe, close once one is chosen and leave focus on the new page, the media page's
@@ -879,6 +879,8 @@ Keep these invariants when editing auth or routes:
   must be a status its operation documents, and its JSON body must match the documented schema,
   every required field present, nothing undocumented, a null only where the field is nullable. A
   new endpoint or field is documented before its test can pass.
+  `.github/workflows/scan.yml` runs `osv` on its own every Monday, so an advisory against a lockfile
+  no one has changed still shows between pushes.
 - **Deploys snapshot the database before migrating** — `scripts/deploy.ps1` writes `db/.backups/gallery-<UTC timestamp>.db.gz` with shared-tooling's `Backup-RemoteDatabase` (`sqlite3 .backup`, `PRAGMA integrity_check`, gzip, keeping five) before it swaps the code in, and aborts there if the snapshot fails. The snapshot is deliberately **not** auto-restored by the failure trap — that trap fires on any non-zero exit, including after a migration has already succeeded, and reverting data could discard media uploaded during the deploy window; a failed migration prints the path and the restore command (`rm -f <db>-wal <db>-shm && gunzip -c <snapshot> > <db>`, which keeps the file's owner) instead. The daily copies and the rest of the backups are in [docs/ops.md](docs/ops.md), with their restore steps.
 - **OpenAPI is swagger-php 7's spec attributes** (`use OpenApi\Spec as OAS;`). The document is built
   by `tests/Support/OpenApiDocument::builder()`, which both `composer docs` (`bin/openapi.php`) and

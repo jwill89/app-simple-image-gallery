@@ -324,7 +324,7 @@ The API moves to 8.0.0 (its clients change with it, and the SPA ships with it). 
    rm -rf /root/gallery-8.0.0-before   # step 1's copy of the previous modes and .env
    ```
 
-   The Slim app as it last ran (`<web root>/slim-rollback`) and the vhost files that pointed Apache at it (`<web root>/backups/rollback-vhosts`) were deleted on 2026-11-16, before this release. `<web root>/backups/ROLLBACK.txt` still describes going back to the Slim app; with its code gone and its tables dropped, those steps no longer apply. The pre-cutover backup beside it stays.
+   The Slim app as it last ran (`<web root>/slim-rollback`) and the vhost files that pointed Apache at it (`<web root>/backups/rollback-vhosts`) were deleted on 2026-11-16, before this release. The rest of `<web root>/backups/`, its `ROLLBACK.txt` and the pre-cutover backup, was deleted on 2026-12-20.
 
 If the deploy fails, it puts the previous code, vhost, unit and cron file back by itself, and the worker restarts on the previous code. The database stays as the migrations left it, and 7.3.0 can't read the times the migration rewrote: if the deploy rolled back after its migration ran (a failed smoke check, or the worker not staying up), put the database back from the snapshot with the command the deploy printed (Restore steps), accepting that an upload made in those minutes goes with it. The account, the folder modes and the settings' new names do no harm to 7.3.0, which still finds the old names beside them.
 
