@@ -174,6 +174,19 @@ test('an uncaught error is 500 ServerError, without the exception\'s details', f
         ->assertExactJson(problem(500, 'Internal Server Error', 'ServerError', 'Something went wrong on the server. Please try again.'));
 });
 
+test('a name another request took a moment before is 409 AlreadyExists, not an error of the server\'s', function (): void {
+    Route::middleware('api')->post('/api/test/taken', static function (): never {
+        // The second of two requests that both found the name free.
+        User::factory()->create(['username' => 'reader']);
+        User::factory()->create(['username' => 'reader']);
+        throw new LogicException('Both were added.');
+    });
+
+    withHeaders(['Origin' => ALLOWED])->postJson('/api/test/taken')
+        ->assertConflict()
+        ->assertExactJson(problem(409, 'Conflict', 'AlreadyExists', 'That was added a moment ago by another request. Please try again.'));
+});
+
 test('every error is problem details, whatever the request accepts', function (string $accept): void {
     $send = static fn(string $method, string $path) => call($method, $path, [], [], [], ['HTTP_ACCEPT' => $accept, 'HTTP_ORIGIN' => ALLOWED]);
 
@@ -208,7 +221,7 @@ test('an API error is logged only when it is the server\'s (5xx), not the client
 test('an ApiRequest fails with its first broken rule\'s code, status and message, and every broken field\'s location', function (): void {
     $post = static fn(array $body) => withHeaders(['Origin' => ALLOWED])->postJson('/api/test/validated', $body);
 
-    $post([])->assertUnprocessable()->assertExactJson([
+    $post(['count' => 3])->assertUnprocessable()->assertExactJson([
         ...problem(422, 'Unprocessable Content', 'InvalidName', 'Name is required.'),
         'errors' => [['message' => 'Name is required.', 'location' => 'body.name']],
     ]);
@@ -237,10 +250,20 @@ test('a body that says it is JSON and isn\'t is 400 MalformedJson', function ():
         ->assertHeader('Content-Type', 'application/problem+json')
         ->assertExactJson(problem(400, 'Bad Request', 'MalformedJson', 'The request body is not valid JSON.'));
     $send('{"name": "ok"}', 'application/json')->assertOk()->assertExactJson(['body' => ['name' => 'ok']]);
+    $send("\0", 'application/json')->assertStatus(400);
     // No body at all is no body, not a malformed one.
     $send('', 'application/json')->assertOk();
     $send('name=ok', 'application/x-www-form-urlencoded')->assertOk();
 });
+
+test('an ApiRequest takes a body that is a JSON object, not any other JSON', function (string $body): void {
+    call('POST', '/api/test/validated', [], [], [], ['HTTP_ORIGIN' => ALLOWED, 'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json'], $body)
+        ->assertUnprocessable()
+        ->assertExactJson([
+            ...problem(422, 'Unprocessable Content', 'InvalidInput', 'The request body is a JSON object.'),
+            'errors' => [['message' => 'The request body is a JSON object.', 'location' => 'body']],
+        ]);
+})->with(['an empty list' => '[]', 'a list' => ' [{"name": "ok"}]', 'null' => 'null', 'a string' => '"name"']);
 
 test('a path with a trailing slash answers as the path without it', function (): void {
     getJson('/api/test/public/')->assertOk()->assertExactJson(['ok' => true]);

@@ -12,6 +12,7 @@ use App\Models\Tag;
 use App\Models\User;
 use App\Services\Danbooru\DanbooruTagger;
 use App\Support\CacheGroup;
+use App\Support\Ids;
 use App\Support\ResponseCache;
 use App\Support\TagImports;
 use Illuminate\Http\JsonResponse;
@@ -75,16 +76,17 @@ final class MediaTagController extends Controller
     )]
     public function store(Request $request, Media $media): AnonymousResourceCollection
     {
-        $given = (array) $request->input('tagIds', []);
+        // A single id is taken as a list of one.
+        $given = Ids::list((array) $request->input('tagIds', []));
+        if ($given === null) {
+            throw self::invalid('InvalidTagList', 'tagIds is a list of tag IDs, each a whole number.');
+        }
         if (count($given) > self::MAX_TAGS) {
             throw self::invalid('InvalidTagList', 'Add at most ' . self::MAX_TAGS . ' tags at a time.');
         }
 
-        // A single id is taken as a list of one; ids that aren't positive numbers are dropped.
-        $tagIds = array_values(array_unique(array_filter(
-            array_map(intval(...), $given),
-            static fn(int $id): bool => $id > 0,
-        )));
+        // Ids that aren't positive numbers are dropped.
+        $tagIds = array_values(array_unique(array_filter($given, static fn(int $id): bool => $id > 0)));
         if ($tagIds === []) {
             throw self::invalid('InvalidTagList', 'At least one valid tag must be provided.');
         }
@@ -148,6 +150,7 @@ final class MediaTagController extends Controller
             new OAS\Response(response: 200, description: 'Import result', content: new OAS\MediaType\Json(ref: '#/components/schemas/DanbooruFetchResult')),
             new OAS\Response(response: 403, description: 'Forbidden (not an admin)', content: new ProblemJson()),
             new OAS\Response(response: 404, description: 'MediaNotFound, NotFoundOnDanbooru', content: new ProblemJson()),
+            new OAS\Response(response: 422, description: 'InvalidInput', content: new ProblemJson()),
             new OAS\Response(response: 429, description: 'DanbooruRateLimited', content: new ProblemJson()),
             new OAS\Response(response: 500, description: 'DanbooruNotConfigured, DanbooruAuthFailed', content: new ProblemJson()),
             new OAS\Response(response: 503, description: 'DanbooruUnreachable, DanbooruUnavailable, DanbooruBlocked', content: new ProblemJson()),
@@ -155,11 +158,16 @@ final class MediaTagController extends Controller
     )]
     public function importFromDanbooru(Request $request, DanbooruTagger $tagger, Media $media): JsonResponse
     {
+        $postId = Ids::one($request->input('danbooruPostId') ?? 0);
+        if ($postId === null) {
+            $message = 'danbooruPostId is a whole number, or left out.';
+
+            throw new ApiException('InvalidInput', 422, $message, [], [['message' => $message, 'location' => 'body.danbooruPostId']]);
+        }
         if (!DanbooruTagger::isConfigured()) {
             throw new ApiException('DanbooruNotConfigured', 500, 'Danbooru credentials are not configured on the server.');
         }
 
-        $postId = $request->integer('danbooruPostId');
         $import = $postId > 0 ? $tagger->importFromPost($media, $postId) : $tagger->importForMedia($media);
 
         if (!$import->found) {
@@ -199,7 +207,7 @@ final class MediaTagController extends Controller
         operationId: 'listTagImportStatuses',
         summary: "Where media items' queued Danbooru imports stand",
         tags: ['Media'],
-        parameters: [new OAS\Parameter(name: 'ids', in: 'query', required: true, description: 'Comma-separated media ids (up to 200).', schema: new OAS\Schema(type: 'string'))],
+        parameters: [new OAS\Parameter(name: 'ids', in: 'query', required: true, description: 'Comma-separated media ids (up to 200).', schema: new OAS\Schema(type: 'string', example: '1,2,3'))],
         responses: [
             new OAS\Response(response: 200, description: 'Each item\'s import, in the order asked', content: new OAS\MediaType\Json(type: 'array', items: new OAS\Schema\Items(ref: '#/components/schemas/TagImportStatus'))),
             new OAS\Response(response: 422, description: 'InvalidInput (not 1 to 200 ids)', content: new ProblemJson()),

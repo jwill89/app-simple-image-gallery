@@ -18,7 +18,8 @@ final class RegisterRequest extends ApiRequest
         return [
             'username' => ['required', 'string', 'regex:' . self::USERNAME_PATTERN, Rule::unique(User::class, 'username')],
             'password' => ['required', 'string', ...self::passwordRules()],
-            'remember' => ['sometimes', 'boolean'],
+            'remember' => ['filled', 'boolean:strict'],
+            'turnstileToken' => ['sometimes', 'string'],
         ];
     }
 
@@ -41,6 +42,7 @@ final class RegisterRequest extends ApiRequest
             'password' => 'A password is at least 8 characters.',
             'password.max' => 'A password is at most 200 characters.',
             'remember' => '"remember" is true or false.',
+            'turnstileToken' => '"turnstileToken" is the token the bot check gave.',
         ];
     }
 

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { ADMIN, SITE_URL, UPLOADS } from './env.ts'
+import { ADMIN, SAME_ORIGIN, UPLOADS } from './env.ts'
 import { test as base, expect } from './fixtures.ts'
 
 /** A picture to upload, in the form a file chooser and a request take. */
@@ -22,9 +22,6 @@ interface Account {
   username: string
   password: string
 }
-
-/** What a write carries to pass the API's origin checks, as the browser sends it. */
-const SAME_ORIGIN = { Origin: SITE_URL, 'Sec-Fetch-Site': 'same-origin' }
 
 /** Signs this browser in, through the sign-in page. */
 export async function signIn(page: Page, { username, password }: Account) {

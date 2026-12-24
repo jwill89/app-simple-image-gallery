@@ -69,10 +69,12 @@ test('many media can be added at once, unknown ids skipped', function (): void {
     $ids = Media::factory()->count(3)->create()->pluck('media_id')->all();
     asAccount($reader)->putJson("/api/lists/{$list}/media/{$ids[0]}")->assertNoContent();
 
-    asAccount($reader)->postJson("/api/lists/{$list}/media", ['mediaIds' => [...$ids, 999, -1, 'x']])
+    asAccount($reader)->postJson("/api/lists/{$list}/media", ['mediaIds' => [...$ids, 999, -1]])
         ->assertOk()->assertExactJson(['added' => 2]);
-    asAccount($reader)->postJson("/api/lists/{$list}/media", ['mediaIds' => range(1, 2001)])
-        ->assertStatus(422)->assertJson(['type' => problemType('InvalidInput')]);
+    foreach ([range(1, 2001), []] as $mediaIds) {
+        asAccount($reader)->postJson("/api/lists/{$list}/media", ['mediaIds' => $mediaIds])
+            ->assertStatus(422)->assertJson(['type' => problemType('InvalidInput')]);
+    }
 });
 
 test('a list hides media carrying a blocked tag, and loses media that is deleted', function (): void {

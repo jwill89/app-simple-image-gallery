@@ -13,7 +13,8 @@ final class LoginRequest extends ApiRequest
         return [
             'username' => ['required', 'string'],
             'password' => ['required', 'string'],
-            'remember' => ['sometimes', 'boolean'],
+            'remember' => ['filled', 'boolean:strict'],
+            'turnstileToken' => ['sometimes', 'string'],
         ];
     }
 
@@ -24,6 +25,7 @@ final class LoginRequest extends ApiRequest
             'username' => 'A username and password are required.',
             'password' => 'A username and password are required.',
             'remember' => '"remember" is true or false.',
+            'turnstileToken' => '"turnstileToken" is the token the bot check gave.',
         ];
     }
 

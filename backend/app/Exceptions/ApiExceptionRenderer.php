@@ -15,6 +15,7 @@ use App\Models\TagCategory;
 use App\Models\User;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\OriginMismatchException;
 use Illuminate\Http\JsonResponse;
@@ -33,7 +34,8 @@ use Throwable;
  * resource's own code (MediaNotFound, …), a known path with the wrong method
  * 405 MethodNotAllowed (with Allow), a write the browser doesn't mark
  * same-origin 403 ForbiddenOrigin (as VerifyOrigin answers one from an origin
- * it doesn't allow), a failed validation 422 InvalidInput, and anything
+ * it doesn't allow), a failed validation 422 InvalidInput, a name another request
+ * took after this one checked it was free 409 AlreadyExists, and anything
  * uncaught 500 ServerError. Errors the app raises itself are ApiExceptions,
  * which render themselves, and a response built already (the rate limiters')
  * passes through.
@@ -49,6 +51,7 @@ final class ApiExceptionRenderer
         return match (true) {
             $e instanceof AuthenticationException => ApiException::response('Unauthorized', 401, 'Authentication is required. Please log in and try again.'),
             $e instanceof ValidationException => self::invalid($e),
+            $e instanceof UniqueConstraintViolationException => ApiException::response('AlreadyExists', 409, 'That was added a moment ago by another request. Please try again.'),
             $e instanceof HttpExceptionInterface => $this->httpError($e, $request),
             default => ApiException::response('ServerError', 500, 'Something went wrong on the server. Please try again.'),
         };

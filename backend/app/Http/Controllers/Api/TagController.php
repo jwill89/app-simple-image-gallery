@@ -12,6 +12,7 @@ use App\Http\Resources\TagResource;
 use App\Models\Tag;
 use App\OpenApi\ProblemJson;
 use App\Support\CacheGroup;
+use App\Support\Ids;
 use App\Support\ResponseCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -171,7 +172,7 @@ final class TagController extends Controller
         tags: ['Tags'],
         security: [new OAS\Security\Requirement(scheme: 'sessionCookie')],
         parameters: [new OAS\Parameter(name: 'tagId', in: 'path', required: true, schema: new OAS\Schema(type: 'integer'))],
-        requestBody: new OAS\RequestBody(required: true, content: new OAS\MediaType\Json(ref: '#/components/schemas/TagUpdateBody')),
+        requestBody: new OAS\RequestBody(required: false, content: new OAS\MediaType\Json(ref: '#/components/schemas/TagUpdateBody')),
         responses: [
             new OAS\Response(response: 200, description: 'The updated tag', content: new OAS\MediaType\Json(ref: '#/components/schemas/Tag')),
             new OAS\Response(response: 403, description: 'Forbidden (not an admin)', content: new ProblemJson()),
@@ -265,7 +266,7 @@ final class TagController extends Controller
     )]
     public function migrate(Request $request, Tag $tag): JsonResponse
     {
-        $targetId = $request->integer('targetTagId');
+        $targetId = Ids::one($request->input('targetTagId')) ?? 0;
         if ($targetId <= 0) {
             throw self::invalid('InvalidTagID', 'The target tag ID must be a positive number.');
         }

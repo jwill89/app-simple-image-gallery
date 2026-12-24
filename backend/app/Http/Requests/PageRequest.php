@@ -15,8 +15,8 @@ final class PageRequest extends ApiRequest
     public function rules(): array
     {
         return [
-            'limit' => ['sometimes', 'integer', 'min:1', 'max:' . self::MAX_LIMIT],
-            'offset' => ['sometimes', 'integer', 'min:0'],
+            'limit' => ['filled', 'integer', 'min:1', 'max:' . self::MAX_LIMIT],
+            'offset' => ['filled', 'integer', 'min:0'],
         ];
     }
 

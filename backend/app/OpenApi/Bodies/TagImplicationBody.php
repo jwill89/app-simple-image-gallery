@@ -12,8 +12,8 @@ use OpenApi\Spec as OAS;
     description: 'A new implication: applying the tag applies the implied tag too.',
     required: ['tagId', 'impliedTagId'],
     properties: [
-        new OAS\Property(property: 'tagId', schema: new OAS\Schema(type: 'integer', description: 'The implying tag.')),
-        new OAS\Property(property: 'impliedTagId', schema: new OAS\Schema(type: 'integer', description: 'The implied tag; it may not lead back to the implying one.')),
+        new OAS\Property(property: 'tagId', schema: new OAS\Schema(type: 'integer', minimum: 1, description: 'The implying tag.', example: 16)),
+        new OAS\Property(property: 'impliedTagId', schema: new OAS\Schema(type: 'integer', minimum: 1, description: 'The implied tag; it may not lead back to the implying one.', example: 8)),
     ],
 )]
 final class TagImplicationBody {}

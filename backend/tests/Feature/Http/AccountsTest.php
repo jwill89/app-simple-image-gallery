@@ -7,6 +7,7 @@ use App\Models\Tag;
 use App\Models\TagCategory;
 use App\Models\User;
 use App\Support\Timestamp;
+use Illuminate\Support\Facades\Hash;
 use Tests\Support\TestBrowser;
 
 use function Pest\Laravel\travel;
@@ -64,6 +65,8 @@ test('a username is checked, and taken whatever its letter case', function (): v
     $register(['username' => 'READER', 'password' => 'long-enough'])->assertStatus(409)->assertJson(['type' => problemType('UsernameTaken')]);
     $register(['username' => 'no spaces', 'password' => 'long-enough'])->assertStatus(422)->assertJson(['type' => problemType('InvalidUsername')]);
     $register(['username' => 'ab', 'password' => 'long-enough'])->assertStatus(422)->assertJson(['type' => problemType('InvalidUsername')]);
+    $register(['username' => 'fine', 'password' => 'long-enough', 'remember' => 'yes'])->assertStatus(422)->assertJsonPath('errors.0.location', 'body.remember');
+    $register(['username' => 'fine', 'password' => 'long-enough', 'turnstileToken' => false])->assertStatus(422)->assertJsonPath('errors.0.location', 'body.turnstileToken');
     $register(['username' => 'fine', 'password' => 'short'])->assertStatus(422)
         ->assertExactJson([
             'type' => problemType('WeakPassword'),
@@ -246,6 +249,20 @@ test('an admin can\'t remove their own admin role or delete their own account, e
     asAccount($admin->refresh())->deleteJson('/api/account', ['password' => 'a-new-password'])->assertNoContent();
     expect(User::query()->find($admin->id))->toBeNull();
 });
+
+test('an admin\'s change to an account is a real one: a role that is true or false, a password as at sign-up', function (array $change, string $field): void {
+    $reader = User::factory()->admin()->create(['username' => 'reader', 'password' => 'long-enough']);
+
+    asAdmin()->patchJson("/api/users/{$reader->id}", $change)->assertUnprocessable()->assertJsonPath('errors.0.location', "body.{$field}");
+
+    expect($reader->refresh()->is_admin)->toBeTrue()
+        ->and(Hash::check('long-enough', $reader->password))->toBeTrue();
+})->with([
+    'an empty role' => [['isAdmin' => ''], 'isAdmin'],
+    'a number for a role' => [['isAdmin' => 0], 'isAdmin'],
+    'an empty password' => [['password' => ''], 'password'],
+    'a short password' => [['password' => 'short'], 'password'],
+]);
 
 test('logging out signs out this browser, at once, and no other', function (): void {
     User::factory()->create(['username' => 'reader', 'password' => 'long-enough']);

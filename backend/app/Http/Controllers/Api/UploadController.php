@@ -52,6 +52,7 @@ final class UploadController extends Controller
             content: new OAS\MediaType(
                 mediaType: 'multipart/form-data',
                 schema: new OAS\Schema(
+                    required: ['files[]'],
                     properties: [
                         new OAS\Property(property: 'files[]', schema: new OAS\Schema(type: 'array', items: new OAS\Schema\Items(type: 'string', format: 'binary'), description: 'The files: images or videos, each at most 100 MB.')),
                         new OAS\Property(property: 'fetchTags', schema: new OAS\Schema(type: 'boolean', description: 'Queue a Danbooru tag lookup for each file added.')),
@@ -62,7 +63,7 @@ final class UploadController extends Controller
         responses: [
             new OAS\Response(response: 201, description: 'Upload result', content: new OAS\MediaType\Json(ref: '#/components/schemas/UploadSummary')),
             new OAS\Response(response: 403, description: 'Forbidden (not an admin)', content: new ProblemJson()),
-            new OAS\Response(response: 422, description: 'NoFilesUploaded', content: new ProblemJson()),
+            new OAS\Response(response: 422, description: 'NoFilesUploaded, InvalidInput (fetchTags is neither true nor false)', content: new ProblemJson()),
         ],
     )]
     public function store(Request $request, MediaIngest $ingest): JsonResponse
@@ -72,6 +73,10 @@ final class UploadController extends Controller
             throw new ApiException('NoFilesUploaded', 422, 'No files were included in the upload request.', [], [['message' => 'No files were included in the upload request.', 'location' => 'body.files']]);
         }
 
+        // A form's checkbox sends "1"; the document's boolean is written "true" or "false".
+        if ($request->has('fetchTags') && !in_array($request->input('fetchTags'), ['1', '0', 'true', 'false'], true)) {
+            throw new ApiException('InvalidInput', 422, 'fetchTags is true or false.', [], [['message' => 'fetchTags is true or false.', 'location' => 'body.fetchTags']]);
+        }
         $fetchTags = $request->boolean('fetchTags');
         $danbooru = DanbooruTagger::isConfigured();
 

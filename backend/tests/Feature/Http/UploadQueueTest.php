@@ -47,14 +47,14 @@ afterEach(function (): void {
  *
  * @return TestResponse<Response>
  */
-function uploadTinyPng(bool $fetchTags): TestResponse
+function uploadTinyPng(bool|string $fetchTags): TestResponse
 {
     $copy = dirname(config()->string('gallery.media_path')) . '/tiny.png';
     File::copy(ContractFixture::path('uploads/tiny.png'), $copy);
 
     return asAdmin()->post('/api/media', [
         'files' => [new UploadedFile($copy, 'tiny.png', 'image/png', null, true)],
-        ...($fetchTags ? ['fetchTags' => '1'] : []),
+        ...($fetchTags !== false ? ['fetchTags' => $fetchTags === true ? '1' : $fetchTags] : []),
     ]);
 }
 
@@ -83,6 +83,15 @@ test('without fetch_tags no lookup is queued', function (): void {
     Queue::assertPushed(RebuildFromFile::class);
     Queue::assertNotPushed(ImportDanbooruTags::class);
 });
+
+test('fetchTags is true or false, or nothing is uploaded', function (string $fetchTags): void {
+    Queue::fake();
+
+    uploadTinyPng($fetchTags)->assertUnprocessable()->assertJsonPath('errors.0.location', 'body.fetchTags');
+
+    expect(File::files(config()->string('gallery.media_path') . '/full'))->toBe([]);
+    Queue::assertNothingPushed();
+})->with(['', '-5.7', 'yes']);
 
 test('asked for tags with Danbooru not set up, the file says so', function (): void {
     Queue::fake();

@@ -32,11 +32,11 @@ final class TagListRequest extends ApiRequest
             'search' => ['sometimes', 'string', 'max:200', 'prohibits:filter,sort'],
             'filter' => ['sometimes', 'string', 'max:200'],
             'exclude' => ['sometimes', 'string', $idList],
-            'sort' => ['sometimes', 'in:' . implode(',', array_keys(self::SORTS))],
-            'direction' => ['sometimes', 'in:asc,desc'],
-            'limit' => ['sometimes', 'integer', 'min:1', 'max:' . self::MAX_LIMIT],
-            'offset' => ['sometimes', 'integer', 'min:0'],
-            'include' => ['sometimes', 'in:counts'],
+            'sort' => ['filled', 'in:' . implode(',', array_keys(self::SORTS))],
+            'direction' => ['filled', 'in:asc,desc'],
+            'limit' => ['filled', 'integer', 'min:1', 'max:' . self::MAX_LIMIT],
+            'offset' => ['filled', 'integer', 'min:0'],
+            'include' => ['filled', 'in:counts'],
         ];
     }
 

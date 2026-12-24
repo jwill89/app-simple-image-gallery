@@ -3,7 +3,7 @@
     "info": {
         "title": "Gallery API",
         "description": "HTTP API for the self-hosted media gallery, served under the `/api` base\npath. Bodies are JSON (an upload is `multipart/form-data`), and every JSON\nfield and query parameter is camelCase.\n\n**Conventions**\n- Reads return `200` with the resource or collection. A paged list takes\n  `limit` (at most 100) and `offset` and sends its size in `X-Total-Count`;\n  `GET /media` also pages by `cursor`, from the `nextCursor` each page carries.\n- Creates return `201` with the created resource.\n- Updates are `PATCH` and change only the fields sent; they return `200`\n  with the updated resource. A `PUT` with no body adds something to a set\n  (a list item, a blocked tag).\n- Deletes return `204` with no body.\n- Non-CRUD actions (login, migrate, scan, bulk operations) are `POST`\n  verbs that return `200` with a small result object.\n- A trailing slash is ignored: `/api/tags/` is `/api/tags`.\n- Timestamps are RFC 3339 in UTC, to the second (`2026-11-07T09:18:09Z`).\n- Errors are RFC 9457 problem details (`application/problem+json`):\n  `{ \"type\", \"title\", \"status\", \"detail\" }`, where `type` is a tag URI\n  ending in a stable PascalCase name to branch on\n  (`tag:gallery.mathdad.me,2026:MediaNotFound`) and `detail` is for\n  display. A failed validation is `422` and adds `errors`, one\n  `{ \"message\", \"location\" }` per broken field (`body.tagName`,\n  `query.limit`). Malformed JSON is `400`; a rate limit is `429` with\n  `Retry-After`.\n\n**Auth** — a session cookie, set by `POST /auth/login`, `POST /auth/register`\nor `POST /auth/passkey`, which the browser sends with every request. It is\nHttpOnly, so the page's scripts never see it; `GET /auth/session` says who\nit signs in. Writes are refused (`403 ForbiddenOrigin`) unless the browser\nmarks them same-origin (`Sec-Fetch-Site`) and they come from an allowed\norigin. Reads are public; a write needs a signed-in account (or an admin),\nexcept a small public allowlist (media tagging and the batched\n`POST /media/by-ids` read).",
-        "version": "8.1.0"
+        "version": "8.1.1"
     },
     "servers": [
         {
@@ -1132,7 +1132,7 @@
                             }
                         }
                     },
-                    "required": true
+                    "required": false
                 },
                 "responses": {
                     "200": {
@@ -2105,7 +2105,7 @@
                     "Lists"
                 ],
                 "summary": "Add many media to a list",
-                "description": "POST /lists/{listId}/media — Add many media at once. Body:\n{ mediaIds: int[] } (at most 2000). Ids of media that don't exist are\nskipped. Answers { added }, how many weren't in the list already.",
+                "description": "POST /lists/{listId}/media — Add many media at once. Body:\n{ mediaIds: int[] } (1 to 2000). Ids of media that don't exist are\nskipped. Answers { added }, how many weren't in the list already.",
                 "operationId": "addManyToFavoriteList",
                 "parameters": [
                     {
@@ -2594,7 +2594,10 @@
                                         "type": "boolean",
                                         "description": "Queue a Danbooru tag lookup for each file added."
                                     }
-                                }
+                                },
+                                "required": [
+                                    "files[]"
+                                ]
                             }
                         }
                     },
@@ -2632,7 +2635,7 @@
                         }
                     },
                     "422": {
-                        "description": "NoFilesUploaded",
+                        "description": "NoFilesUploaded, InvalidInput (fetchTags is neither true nor false)",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3427,6 +3430,16 @@
                             }
                         }
                     },
+                    "422": {
+                        "description": "InvalidInput",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
                     "429": {
                         "description": "DanbooruRateLimited, RateLimitExceeded",
                         "content": {
@@ -3480,7 +3493,8 @@
                         "description": "Comma-separated media ids (up to 200).",
                         "required": true,
                         "schema": {
-                            "type": "string"
+                            "type": "string",
+                            "example": "1,2,3"
                         }
                     }
                 ],
@@ -4293,7 +4307,7 @@
                             }
                         }
                     },
-                    "required": true
+                    "required": false
                 },
                 "responses": {
                     "200": {
@@ -4764,7 +4778,7 @@
                             }
                         }
                     },
-                    "required": true
+                    "required": false
                 },
                 "responses": {
                     "200": {
@@ -5306,7 +5320,7 @@
                             }
                         }
                     },
-                    "required": true
+                    "required": false
                 },
                 "responses": {
                     "200": {
@@ -6019,7 +6033,7 @@
                             }
                         }
                     },
-                    "required": true
+                    "required": false
                 },
                 "responses": {
                     "200": {
@@ -6231,16 +6245,21 @@
                     "danbooruCategoryId": {
                         "type": "integer",
                         "description": "Danbooru's number for the category (0 is General).",
-                        "minimum": 0
+                        "minimum": 0,
+                        "example": 5
                     },
                     "danbooruCategoryName": {
                         "type": "string",
                         "description": "Danbooru's name for it.",
-                        "maxLength": 50
+                        "minLength": 1,
+                        "maxLength": 50,
+                        "example": "Meta"
                     },
                     "galleryCategoryId": {
                         "type": "integer",
-                        "description": "The gallery category its tags import into."
+                        "description": "The gallery category its tags import into.",
+                        "minimum": 1,
+                        "example": 1
                     }
                 },
                 "required": [
@@ -6268,11 +6287,15 @@
                 "properties": {
                     "mediaId1": {
                         "type": "integer",
-                        "description": "One item."
+                        "description": "One item.",
+                        "minimum": 1,
+                        "example": 1
                     },
                     "mediaId2": {
                         "type": "integer",
-                        "description": "The other, a different item."
+                        "description": "The other, a different item.",
+                        "minimum": 1,
+                        "example": 2
                     }
                 },
                 "required": [
@@ -6287,6 +6310,7 @@
                     "name": {
                         "type": "string",
                         "description": "Unique among the account's lists, without regard to case.",
+                        "minLength": 1,
                         "maxLength": 60
                     }
                 },
@@ -6304,6 +6328,7 @@
                         "items": {
                             "type": "integer"
                         },
+                        "minItems": 1,
                         "maxItems": 2000
                     }
                 },
@@ -6366,7 +6391,11 @@
                             "type": "integer"
                         },
                         "minItems": 1,
-                        "maxItems": 50
+                        "maxItems": 50,
+                        "example": [
+                            8,
+                            16
+                        ]
                     }
                 },
                 "required": [
@@ -6495,11 +6524,13 @@
                     "name": {
                         "type": "string",
                         "description": "Unique among the account's searches, without regard to case.",
+                        "minLength": 1,
                         "maxLength": 60
                     },
                     "query": {
                         "type": "string",
                         "description": "As the gallery's URL writes it: \"cat,-dog\", or \"untagged\".",
+                        "minLength": 1,
                         "maxLength": 500
                     }
                 },
@@ -6515,11 +6546,13 @@
                     "name": {
                         "type": "string",
                         "description": "Unique among the account's searches, without regard to case.",
+                        "minLength": 1,
                         "maxLength": 60
                     },
                     "query": {
                         "type": "string",
                         "description": "As the gallery's URL writes it: \"cat,-dog\", or \"untagged\".",
+                        "minLength": 1,
                         "maxLength": 500
                     }
                 }
@@ -6531,11 +6564,23 @@
                     "categoryName": {
                         "type": "string",
                         "description": "The name; unique without regard to case.",
+                        "minLength": 1,
                         "maxLength": 50
                     },
                     "color": {
                         "type": "string",
-                        "description": "A tag palette hue (TagCategory::COLORS)."
+                        "description": "A tag palette hue.",
+                        "enum": [
+                            "neutral",
+                            "rose",
+                            "amber",
+                            "emerald",
+                            "sky",
+                            "violet",
+                            "teal",
+                            "orange",
+                            "lime"
+                        ]
                     },
                     "description": {
                         "type": [
@@ -6564,11 +6609,23 @@
                     "categoryName": {
                         "type": "string",
                         "description": "A new name; unique without regard to case.",
+                        "minLength": 1,
                         "maxLength": 50
                     },
                     "color": {
                         "type": "string",
-                        "description": "A tag palette hue (TagCategory::COLORS)."
+                        "description": "A tag palette hue.",
+                        "enum": [
+                            "neutral",
+                            "rose",
+                            "amber",
+                            "emerald",
+                            "sky",
+                            "violet",
+                            "teal",
+                            "orange",
+                            "lime"
+                        ]
                     },
                     "description": {
                         "type": [
@@ -6593,6 +6650,7 @@
                     "tagName": {
                         "type": "string",
                         "description": "The name; stored lowercase and trimmed.",
+                        "minLength": 1,
                         "maxLength": 100
                     },
                     "categoryId": {
@@ -6611,11 +6669,15 @@
                 "properties": {
                     "tagId": {
                         "type": "integer",
-                        "description": "The implying tag."
+                        "description": "The implying tag.",
+                        "minimum": 1,
+                        "example": 16
                     },
                     "impliedTagId": {
                         "type": "integer",
-                        "description": "The implied tag; it may not lead back to the implying one."
+                        "description": "The implied tag; it may not lead back to the implying one.",
+                        "minimum": 1,
+                        "example": 8
                     }
                 },
                 "required": [
@@ -6630,11 +6692,13 @@
                     "danbooruTag": {
                         "type": "string",
                         "description": "The tag as Danbooru names it; one mapping each.",
+                        "minLength": 1,
                         "maxLength": 200
                     },
                     "galleryTag": {
                         "type": "string",
                         "description": "The gallery tag name it imports as.",
+                        "minLength": 1,
                         "maxLength": 200
                     }
                 },
@@ -6650,11 +6714,13 @@
                     "danbooruTag": {
                         "type": "string",
                         "description": "The tag as Danbooru names it; one mapping each.",
+                        "minLength": 1,
                         "maxLength": 200
                     },
                     "galleryTag": {
                         "type": "string",
                         "description": "The gallery tag name it imports as.",
+                        "minLength": 1,
                         "maxLength": 200
                     }
                 }
@@ -6665,7 +6731,9 @@
                 "properties": {
                     "targetTagId": {
                         "type": "integer",
-                        "description": "The tag that receives the media."
+                        "description": "The tag that receives the media.",
+                        "minimum": 1,
+                        "example": 1
                     }
                 },
                 "required": [
@@ -6679,6 +6747,7 @@
                     "tagName": {
                         "type": "string",
                         "description": "A new name; stored lowercase and trimmed.",
+                        "minLength": 1,
                         "maxLength": 100
                     },
                     "categoryId": {

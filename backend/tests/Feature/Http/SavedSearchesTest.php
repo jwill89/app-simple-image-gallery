@@ -37,6 +37,11 @@ test('a search needs a name and a query, and its name is the account\'s alone', 
     asAccount($reader)->postJson('/api/saved-searches', ['name' => 'Long', 'query' => str_repeat('x', 501)])
         ->assertStatus(422)->assertJson(['type' => problemType('InvalidQuery')]);
 
+    // Nor does an edit leave it without one.
+    $id = asAccount($reader)->getJson('/api/saved-searches')->json('0.searchId');
+    asAccount($reader)->patchJson("/api/saved-searches/{$id}", ['name' => ' '])->assertStatus(422)->assertJson(['type' => problemType('InvalidSearchName')]);
+    asAccount($reader)->patchJson("/api/saved-searches/{$id}", ['query' => ''])->assertStatus(422)->assertJson(['type' => problemType('InvalidQuery')]);
+
     asAccount()->postJson('/api/saved-searches', ['name' => 'Cats', 'query' => 'cat'])->assertCreated();
 });
 

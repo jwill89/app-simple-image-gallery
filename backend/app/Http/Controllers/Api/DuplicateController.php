@@ -10,6 +10,7 @@ use App\Models\DismissedDuplicate;
 use App\Models\Media;
 use App\Services\Duplicates\DuplicateScanner;
 use App\Services\Duplicates\ScanSettings;
+use App\Support\Ids;
 use App\Support\Timestamp;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -155,8 +156,8 @@ final class DuplicateController extends Controller
     )]
     public function dismiss(Request $request): JsonResponse
     {
-        $id1 = $request->integer('mediaId1');
-        $id2 = $request->integer('mediaId2');
+        $id1 = Ids::one($request->input('mediaId1')) ?? 0;
+        $id2 = Ids::one($request->input('mediaId2')) ?? 0;
         if ($id1 <= 0 || $id2 <= 0 || $id1 === $id2) {
             throw self::invalid('InvalidInput', 'Two different, valid media IDs are required.');
         }

@@ -87,6 +87,13 @@ tasks:
     cmds:
       - npm run test:e2e
 
+  test:api:
+    desc: Attack the API with made-up requests (Schemathesis, run by uv) on the same built SPA and throwaway database
+    aliases: [tests:api]
+    dir: frontend
+    cmds:
+      - npm run test:api
+
   lint:
     desc: Lint, format-check and statically analyze the backend, the frontend and the scripts
     cmds:
@@ -100,6 +107,9 @@ tasks:
       - composer lint
       - composer rector:check
       - composer analyze
+      # What a request brings, followed to SQL, files and pages.
+      - task: shared:php:taint
+        vars: { DIR: backend, SOURCE: app routes config public/index.php }
 
   lint:frontend:
     dir: frontend
@@ -146,10 +156,11 @@ tasks:
     desc: Everything CI runs, so a green check means a green CI
     cmds:
       # The checks that don't depend on each other run at once, each line prefixed with
-      # its task; the build and the end-to-end run follow, in order.
+      # its task; the build, the end-to-end run and the attack on the API follow, in order.
       - task --parallel --output prefixed lint shared:docs:check web:specs test:coverage generate:check vuln
       - task: build
       - task: test:e2e
+      - task: test:api
 
   push:
     desc: Take the in-range updates Dependabot would open, push, and follow CI to its verdict (-- -Yes, -SkipUpdates, -NoWait); run task check first

@@ -8,6 +8,8 @@ use App\Models\DismissedDuplicate;
 use App\Models\Media;
 use App\Models\Tag;
 use App\Models\TagCategory;
+use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\ContractFixtureSeeder;
 
 use function Pest\Laravel\seed;
@@ -33,6 +35,19 @@ test('media and tags are linked both ways through media_tags', function (): void
 
     expect($media->tags->pluck('tag_name')->sort()->values()->all())->toBe(['animal', 'artist one', 'cat', 'hero', 'outdoors'])
         ->and(Tag::query()->findOrFail(15)->media->pluck('media_id')->sort()->values()->all())->toBe([1, 7, 8, 25, 30]);
+});
+
+test('a link another request adds at the same moment is no error', function (): void {
+    // The other request's insert, between whatever this one reads and what it writes.
+    DB::connection()->beforeExecuting(static function (string $sql, array $bindings, Connection $connection): void {
+        if (str_starts_with($sql, 'insert')) {
+            $connection->getPdo()->exec('INSERT OR IGNORE INTO media_tags (media_id, tag_id) VALUES (1, 16)');
+        }
+    });
+
+    Media::query()->findOrFail(1)->attachTags([16, 8]);
+
+    expect(Media::query()->findOrFail(1)->tags->pluck('tag_id')->all())->toContain(8, 16);
 });
 
 test('a tag belongs to a category, which has many tags', function (): void {

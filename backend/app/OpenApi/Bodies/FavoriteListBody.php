@@ -12,7 +12,7 @@ use OpenApi\Spec as OAS;
     description: 'A list\'s name.',
     required: ['name'],
     properties: [
-        new OAS\Property(property: 'name', schema: new OAS\Schema(type: 'string', maxLength: 60, description: 'Unique among the account\'s lists, without regard to case.')),
+        new OAS\Property(property: 'name', schema: new OAS\Schema(type: 'string', maxLength: 60, minLength: 1, description: 'Unique among the account\'s lists, without regard to case.')),
     ],
 )]
 final class FavoriteListBody {}

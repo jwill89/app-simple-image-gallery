@@ -37,7 +37,7 @@ export default defineConfig({
       'npx vite build --logLevel warn',
       'node e2e/server/prepare.ts',
       `${cd} "${PUBLIC_DIR}"`,
-      `php -d expose_php=0 -S 127.0.0.1:${String(SITE_PORT)} "${SERVER_ROUTER}" 2> "${DATA_DIR}/server.log"`,
+      `php -d expose_php=0 -d display_errors=0 -S 127.0.0.1:${String(SITE_PORT)} "${SERVER_ROUTER}" 2> "${DATA_DIR}/server.log"`,
     ].join(' && '),
     cwd: FRONTEND_DIR,
     url: `${SITE_URL}/api/version`,

@@ -34,7 +34,7 @@ final class PasskeyRequest extends ApiRequest
             'credential.type' => ['required', 'string', 'in:public-key'],
             'credential.response' => ['required', 'array'],
             'name' => ['sometimes', 'nullable', 'string', 'max:64'],
-            'remember' => ['sometimes', 'boolean'],
+            'remember' => ['filled', 'boolean:strict'],
         ];
     }
 

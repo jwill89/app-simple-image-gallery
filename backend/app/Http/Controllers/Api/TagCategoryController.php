@@ -76,7 +76,7 @@ final class TagCategoryController extends Controller
         tags: ['Tag Categories'],
         security: [new OAS\Security\Requirement(scheme: 'sessionCookie')],
         parameters: [new OAS\Parameter(name: 'categoryId', in: 'path', required: true, schema: new OAS\Schema(type: 'integer'))],
-        requestBody: new OAS\RequestBody(required: true, content: new OAS\MediaType\Json(ref: '#/components/schemas/TagCategoryUpdateBody')),
+        requestBody: new OAS\RequestBody(required: false, content: new OAS\MediaType\Json(ref: '#/components/schemas/TagCategoryUpdateBody')),
         responses: [
             new OAS\Response(response: 200, description: 'The updated category', content: new OAS\MediaType\Json(ref: '#/components/schemas/TagCategory')),
             new OAS\Response(response: 403, description: 'Forbidden (not an admin)', content: new ProblemJson()),

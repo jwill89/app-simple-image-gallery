@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.5.4] - 2026-12-22
+
+### Fixed
+
+- Adding the same tag to a picture, or the same picture to a list, twice at the same moment no longer fails with a server error.
+- A saved search can't be renamed to nothing, or left with no search in it.
+- A number too large to be an id, sent to the API, is refused as such, not answered with a server error.
+- The API refuses an empty password for an account. An admin's request with one left the account with no password to sign in with.
+- The API refuses input its document rules out where it guessed at it: a list of ids with something else in it, an empty `limit` or `offset`, a value of the wrong kind. The document says what the API takes more closely.
+
 ## [8.5.3] - 2026-12-20
 
 ### Security
@@ -532,7 +542,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.3...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.4...HEAD
+[8.5.4]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.3...v8.5.4
 [8.5.3]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.2...v8.5.3
 [8.5.2]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.1...v8.5.2
 [8.5.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.0...v8.5.1

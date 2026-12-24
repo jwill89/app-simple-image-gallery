@@ -78,7 +78,7 @@ final class SavedSearchController extends Controller
         tags: ['Saved searches'],
         security: [new OAS\Security\Requirement(scheme: 'sessionCookie')],
         parameters: [new OAS\Parameter(name: 'searchId', in: 'path', required: true, schema: new OAS\Schema(type: 'integer'))],
-        requestBody: new OAS\RequestBody(required: true, content: new OAS\MediaType\Json(ref: '#/components/schemas/SavedSearchUpdateBody')),
+        requestBody: new OAS\RequestBody(required: false, content: new OAS\MediaType\Json(ref: '#/components/schemas/SavedSearchUpdateBody')),
         responses: [
             new OAS\Response(response: 200, description: 'The search', content: new OAS\MediaType\Json(ref: '#/components/schemas/SavedSearch')),
             new OAS\Response(response: 404, description: 'SearchNotFound', content: new ProblemJson()),

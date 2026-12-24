@@ -69,6 +69,10 @@ test('a lookup or a page asks for at most 100, and anything over is refused', fu
     getJson('/api/tags?include=everything')->assertUnprocessable();
 });
 
+test('a parameter with nothing in it is refused, not read as 0 or as left out', function (string $path): void {
+    getJson($path)->assertUnprocessable()->assertJsonPath('type', problemType('InvalidInput'))->assertJsonCount(1, 'errors');
+})->with(['/api/tags?limit=', '/api/tags?offset=', '/api/tags?sort=', '/api/tags?direction=', '/api/tags?include=', '/api/media?limit=', '/api/media?offset=', '/api/media?untagged=']);
+
 test('a page of tags with their counts, most used first, and the total in X-Total-Count', function (): void {
     $page = getJson('/api/tags?include=counts&sort=mediaCount&direction=desc&limit=3')->assertOk()->assertHeader('X-Total-Count', '16');
 

@@ -13,6 +13,7 @@ use App\Models\Media;
 use App\Models\Tag;
 use App\OpenApi\ProblemJson;
 use App\Support\CacheGroup;
+use App\Support\Ids;
 use App\Support\ResponseCache;
 use App\Support\Viewer;
 use Illuminate\Http\JsonResponse;
@@ -253,8 +254,8 @@ final class MediaController extends Controller
     )]
     public function bulkDestroy(Request $request): JsonResponse
     {
-        $ids = $request->input('mediaIds');
-        if (!is_array($ids) || $ids === []) {
+        $ids = Ids::list($request->input('mediaIds')) ?? [];
+        if ($ids === []) {
             throw self::invalid('A list of media IDs to delete is required.', 'body.mediaIds');
         }
         Log::info('Bulk media delete requested', ['count' => count($ids)]);
@@ -263,7 +264,7 @@ final class MediaController extends Controller
         // positive number, or failing) is listed as failed, as a number.
         $deleted = [];
         $failed = [];
-        foreach (array_map(intval(...), $ids) as $id) {
+        foreach ($ids as $id) {
             try {
                 $media = $id > 0 ? Media::query()->find($id) : null;
                 if ($media?->delete() === true) {
@@ -280,20 +281,21 @@ final class MediaController extends Controller
     }
 
     /**
-     * A body's list of ids: 1 to $max positive whole numbers (numeric strings
-     * count), or a 422 at $field.
+     * A body's list of ids, 1 to $max whole numbers (numeric strings count) of
+     * which the positive ones are kept, or a 422 at $field.
      *
      * @return list<int>
      */
     public static function idList(mixed $ids, string $field, int $max): array
     {
-        if (!is_array($ids) || $ids === []) {
+        $given = Ids::list($ids) ?? [];
+        if ($given === []) {
             throw self::invalid('A non-empty array of media IDs is required.', "body.{$field}");
         }
-        if (count($ids) > $max) {
+        if (count($given) > $max) {
             throw self::invalid("{$field} lists at most {$max} media IDs.", "body.{$field}");
         }
-        $valid = array_values(array_filter(array_map(intval(...), $ids), static fn(int $id): bool => $id > 0));
+        $valid = array_values(array_filter($given, static fn(int $id): bool => $id > 0));
 
         return $valid !== [] ? $valid : throw self::invalid('No valid media IDs were provided.', "body.{$field}");
     }

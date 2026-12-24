@@ -68,7 +68,7 @@ test('a PUT that would only edit some fields is no route: PATCH is the edit', fu
 })->with(['/api/tags/13', '/api/tag-categories/2', '/api/danbooru/tag-mappings/1']);
 
 test('a new tag or category still needs what it always did', function (): void {
-    asAdmin()->postJson('/api/tags', [])->assertUnprocessable()->assertJson(['type' => problemType('InvalidTagName')]);
+    asAdmin()->postJson('/api/tags', ['categoryId' => 1])->assertUnprocessable()->assertJson(['type' => problemType('InvalidTagName')]);
     asAdmin()->postJson('/api/tags', ['tagName' => 'brand new'])->assertCreated()->assertJson(['categoryId' => 1]);
     asAdmin()->postJson('/api/tags', ['tagName' => 'Brand New'])->assertConflict()->assertJson(['type' => problemType('TagAlreadyExists')]);
 });

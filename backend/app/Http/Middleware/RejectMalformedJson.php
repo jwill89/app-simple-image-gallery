@@ -20,7 +20,7 @@ final class RejectMalformedJson
     public function handle(Request $request, Closure $next): Response
     {
         $body = $request->getContent();
-        if ($request->isJson() && trim($body) !== '' && !json_validate($body)) {
+        if ($request->isJson() && trim($body, " \t\r\n") !== '' && !json_validate($body)) {
             throw new ApiException('MalformedJson', 400, 'The request body is not valid JSON.');
         }
 

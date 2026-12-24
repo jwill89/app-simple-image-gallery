@@ -8,6 +8,7 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\Tag;
 use App\Support\CacheGroup;
+use App\Support\Ids;
 use App\Support\ResponseCache;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -66,8 +67,8 @@ final class TagImplicationController extends Controller
     )]
     public function store(Request $request): JsonResponse
     {
-        $tagId = $request->integer('tagId');
-        $impliedId = $request->integer('impliedTagId');
+        $tagId = Ids::one($request->input('tagId')) ?? 0;
+        $impliedId = Ids::one($request->input('impliedTagId')) ?? 0;
         if ($tagId <= 0 || $impliedId <= 0) {
             throw self::invalid('InvalidTagID', 'Both tag IDs must be positive numbers.');
         }

@@ -10,6 +10,7 @@ use App\Http\Requests\PasswordChangeRequest;
 use App\Http\Resources\TagResource;
 use App\Models\Tag;
 use App\Models\User;
+use App\Support\Links;
 use App\Support\Login;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -134,7 +135,7 @@ final class AccountController extends Controller
     )]
     public function blockTag(Request $request, Tag $tag): Response
     {
-        self::user($request)->blockedTags()->syncWithoutDetaching([$tag->tag_id]);
+        Links::add(self::user($request)->blockedTags(), [$tag->tag_id]);
 
         return response()->noContent();
     }

@@ -13,6 +13,8 @@ use App\Http\Resources\MediaResource;
 use App\Models\FavoriteList;
 use App\Models\Media;
 use App\Models\User;
+use App\Support\Ids;
+use App\Support\Links;
 use App\Support\Viewer;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -206,14 +208,14 @@ final class FavoriteListController extends Controller
     )]
     public function add(Request $request, FavoriteList $list, Media $media): Response
     {
-        self::own($request, $list)->media()->syncWithoutDetaching([$media->media_id]);
+        Links::add(self::own($request, $list)->media(), [$media->media_id]);
 
         return response()->noContent();
     }
 
     /**
      * POST /lists/{listId}/media — Add many media at once. Body:
-     * { mediaIds: int[] } (at most 2000). Ids of media that don't exist are
+     * { mediaIds: int[] } (1 to 2000). Ids of media that don't exist are
      * skipped. Answers { added }, how many weren't in the list already.
      */
     #[OAS\Operation\Post(
@@ -233,17 +235,16 @@ final class FavoriteListController extends Controller
     public function addMany(Request $request, FavoriteList $list): JsonResponse
     {
         self::own($request, $list);
-        $ids = $request->input('mediaIds');
-        if (!is_array($ids) || count($ids) > self::MAX_ADD) {
-            $message = 'mediaIds is a list of at most 2000 media IDs.';
+        $ids = Ids::list($request->input('mediaIds'));
+        if ($ids === null || $ids === [] || count($ids) > self::MAX_ADD) {
+            $message = 'mediaIds is a list of 1 to 2000 media IDs.';
 
             throw new ApiException('InvalidInput', 422, $message, [], [['message' => $message, 'location' => 'body.mediaIds']]);
         }
 
-        $existing = Media::query()->whereKey(array_values(array_filter(array_map(intval(...), $ids), static fn(int $id): bool => $id > 0)))->pluck('media_id')->all();
-        $attached = $list->media()->syncWithoutDetaching($existing)['attached'];
+        $existing = Media::query()->whereKey(array_values(array_filter($ids, static fn(int $id): bool => $id > 0)))->pluck('media_id')->all();
 
-        return new JsonResponse(['added' => count($attached)]);
+        return new JsonResponse(['added' => Links::add($list->media(), array_values(array_map(intval(...), $existing)))]);
     }
 
     /**

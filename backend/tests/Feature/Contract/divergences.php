@@ -111,6 +111,10 @@ $divergences = [
         'reason' => 'A limit under 1 is refused with 422, not quietly raised to 1.',
         'steps' => $badLimit,
     ],
+    'media/by-ids-none-valid' => [
+        'reason' => 'A list holding anything but whole numbers is refused as no list of ids, where API 4 skipped what wasn\'t one.',
+        'steps' => [0 => $problem(422, 'InvalidInput', 'A non-empty array of media IDs is required.', $write)],
+    ],
     'media/danbooru-upstream-failures' => [
         'reason' => 'The gallery\'s settings are named with its GALLERY_ prefix, which the failure\'s advice names.',
         'steps' => [

@@ -38,6 +38,23 @@ abstract class ApiRequest extends FormRequest
     }
 
     /**
+     * A write's fields come in a JSON object. Laravel reads any other JSON (a list, a
+     * bare value) as a body with no fields, which an edit would take for nothing to change.
+     *
+     * @return array<string, mixed>
+     */
+    public function validationData(): array
+    {
+        if ($this->location() === 'body' && $this->isJson() && !str_starts_with(trim($this->getContent()) . '{', '{')) {
+            $message = 'The request body is a JSON object.';
+
+            throw new ApiException('InvalidInput', 422, $message, [], [['message' => $message, 'location' => 'body']]);
+        }
+
+        return parent::validationData();
+    }
+
+    /**
      * Trim these fields where they are strings, for a prepareForValidation()
      * whose fields are checked and stored trimmed. Requests aren't trimmed as
      * a whole (bootstrap/app.php removes TrimStrings).

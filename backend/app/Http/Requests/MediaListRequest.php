@@ -21,15 +21,15 @@ final class MediaListRequest extends ApiRequest
     public function rules(): array
     {
         return [
-            'limit' => ['sometimes', 'integer', 'min:1', 'max:' . self::MAX_LIMIT],
-            'offset' => ['sometimes', 'integer', 'min:0', 'prohibits:cursor'],
+            'limit' => ['filled', 'integer', 'min:1', 'max:' . self::MAX_LIMIT],
+            'offset' => ['filled', 'integer', 'min:0', 'prohibits:cursor'],
             'cursor' => ['sometimes', 'string', static function (string $attribute, mixed $value, \Closure $fail): void {
                 if (!is_string($value) || ($value !== '' && Cursor::fromEncoded($value) === null)) {
                     $fail('The cursor is not one this listing gave out.');
                 }
             }],
             'tags' => ['sometimes', 'string', 'max:2000', 'prohibits:untagged'],
-            'untagged' => ['sometimes', 'in:true,false,1,0'],
+            'untagged' => ['filled', 'in:true,false,1,0'],
         ];
     }
 

@@ -54,7 +54,7 @@ final class UserController extends Controller
         tags: ['Users'],
         security: [new OAS\Security\Requirement(scheme: 'sessionCookie')],
         parameters: [new OAS\Parameter(name: 'userId', in: 'path', required: true, schema: new OAS\Schema(type: 'integer'))],
-        requestBody: new OAS\RequestBody(required: true, content: new OAS\MediaType\Json(ref: '#/components/schemas/UserUpdateBody')),
+        requestBody: new OAS\RequestBody(required: false, content: new OAS\MediaType\Json(ref: '#/components/schemas/UserUpdateBody')),
         responses: [
             new OAS\Response(response: 200, description: 'The account', content: new OAS\MediaType\Json(ref: '#/components/schemas/User')),
             new OAS\Response(response: 403, description: 'Forbidden (not an admin), OwnAdminRole (an admin can\'t remove their own admin role)', content: new ProblemJson()),

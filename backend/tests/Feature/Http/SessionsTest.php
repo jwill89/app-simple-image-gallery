@@ -104,6 +104,18 @@ test('the encrypted session store hashes the id too', function (): void {
     $browser->send('GET', '/api/auth/session')->assertJsonPath('user.username', 'reader');
 });
 
+test('a session id is known by its hash, and a new one is random', function (): void {
+    $browser = sessionBrowser();
+    $id = $browser->cookie(config()->string('session.cookie')) ?? '';
+    $handler = app('session')->driver()->getHandler();
+    assert($handler instanceof HashedSessionHandler);
+
+    expect($handler->validateId($id))->toBeTrue()
+        ->and($handler->validateId(hash('sha256', $id)))->toBeFalse()
+        ->and(strlen($handler->create_sid()))->toBeGreaterThanOrEqual(32)
+        ->and($handler->create_sid())->not->toBe($handler->create_sid());
+});
+
 test('the sweep removes sessions idle past the lifetime, and only those', function (): void {
     $handler = app('session')->driver()->getHandler();
     DB::table('sessions')->insert([

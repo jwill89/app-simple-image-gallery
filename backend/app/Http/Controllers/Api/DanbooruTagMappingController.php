@@ -74,7 +74,7 @@ final class DanbooruTagMappingController extends Controller
         tags: ['Danbooru'],
         security: [new OAS\Security\Requirement(scheme: 'sessionCookie')],
         parameters: [new OAS\Parameter(name: 'mappingId', in: 'path', required: true, schema: new OAS\Schema(type: 'integer'))],
-        requestBody: new OAS\RequestBody(required: true, content: new OAS\MediaType\Json(ref: '#/components/schemas/TagMappingUpdateBody')),
+        requestBody: new OAS\RequestBody(required: false, content: new OAS\MediaType\Json(ref: '#/components/schemas/TagMappingUpdateBody')),
         responses: [
             new OAS\Response(response: 200, description: 'The updated mapping', content: new OAS\MediaType\Json(ref: '#/components/schemas/TagMapping')),
             new OAS\Response(response: 403, description: 'Forbidden (not an admin)', content: new ProblemJson()),

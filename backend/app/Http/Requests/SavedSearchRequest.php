@@ -18,7 +18,7 @@ final class SavedSearchRequest extends ApiRequest
     public function rules(): array
     {
         $search = $this->route('searchId');
-        $required = $this->isMethod('POST') ? 'required' : 'sometimes';
+        $required = $this->isMethod('POST') ? 'required' : 'filled';
 
         return [
             'name' => [

@@ -11,8 +11,8 @@ final class UserUpdateRequest extends ApiRequest
     public function rules(): array
     {
         return [
-            'isAdmin' => ['sometimes', 'boolean'],
-            'password' => ['sometimes', 'string', ...RegisterRequest::passwordRules()],
+            'isAdmin' => ['filled', 'boolean:strict'],
+            'password' => ['filled', 'string', ...RegisterRequest::passwordRules()],
         ];
     }
 

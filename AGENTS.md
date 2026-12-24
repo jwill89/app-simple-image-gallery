@@ -86,7 +86,8 @@ SaaS. Key features:
 │   │   │                              #   HashedSessionHandler (sessions stored under the hash of their id),
 │   │   │                              #   ClientAddress (what a limit counts a visitor by), Viewer (who reads a
 │   │   │                              #   public listing), ContentSecurityPolicy (the policies and the nonce),
-│   │   │                              #   Timestamp (the RFC 3339 form every stored time takes)
+│   │   │                              #   Timestamp (the RFC 3339 form every stored time takes), Ids (record ids out of a
+│   │   │                              #   JSON body, never by a cast), Links (rows added to a many-to-many table)
 │   │   ├── Exceptions/                # ApiException + ApiExceptionRenderer: RFC 9457 problem details for all of /api
 │   │   ├── OpenApi/                   # Global OAS metadata (holds API_VERSION); Bodies/ (request bodies) and
 │   │   │                              #   Schemas/ (response shapes, Problem), all doc-only
@@ -120,8 +121,9 @@ SaaS. Key features:
 ├── frontend/                  # Vue 3 + Vite source
 │   ├── vite.config.ts         # Vite + Vitest config (build outDir, dev proxy, test block, the service worker's build)
 │   ├── playwright.config.ts   # The end-to-end run: the built SPA through Laravel on PHP's server, a throwaway database
+│   ├── playwright.api.config.ts  # The attack on the API: the same server and database, e2e/api.attack.ts alone
 │   ├── e2e/                   # Its specs (*.spec.ts), settings (env.ts), tests' fixtures (fixtures.ts; admin.ts signs
-│   │                          #   the run's admin in) and database prepare script (server/)
+│   │                          #   the run's admin in), database prepare script (server/) and api.attack.ts
 │   ├── tsconfig.{app,sw,node,vitest}.json  # the app (DOM), the service worker (WebWorker), the Vite config, the specs
 │   ├── vitest.setup.ts        # Vitest setup (pins TZ=UTC)
 │   ├── eslint.config.ts       # shared config (@jwill89/lint-web, from shared/lint/web) + this project's rules
@@ -234,6 +236,7 @@ cd frontend
 npm install
 npm run dev        # Vite dev server on :5173, proxies /api and the media files to http://localhost
 npm run test:e2e   # the end-to-end suite: builds, then serves the SPA through Laravel on a throwaway database
+npm run test:api   # the attack on the API: made-up requests to every operation, on the same server and database (needs uv)
 npm run build      # vue-tsc type-check + vite build → outputs to frontend/dist
 npm run preview
 ```
@@ -409,7 +412,7 @@ Notes:
 
 ## 5. API surface (REST, all under `/api`)
 
-The **authoritative contract** is the generated OpenAPI 3.1 spec (`backend/openapi.json`, `composer docs`), served at **`/api/openapi.json`** and drawn by **Swagger UI** at **`/api/docs`** (its files come from `swagger-ui-dist`, copied into the build's `api-docs/` by `vite.config.ts`, so nothing loads from a CDN). Every operation has a readable `operationId` (`listMedia`, `uploadMedia`, …). The API's own version is `App\OpenApi\OpenApiSpec::API_VERSION`, **8.1.0**. Below is the shape; 🔓 = public, 🔑 = any signed-in account, 🔒 = an admin account.
+The **authoritative contract** is the generated OpenAPI 3.1 spec (`backend/openapi.json`, `composer docs`), served at **`/api/openapi.json`** and drawn by **Swagger UI** at **`/api/docs`** (its files come from `swagger-ui-dist`, copied into the build's `api-docs/` by `vite.config.ts`, so nothing loads from a CDN). Every operation has a readable `operationId` (`listMedia`, `uploadMedia`, …). The API's own version is `App\OpenApi\OpenApiSpec::API_VERSION`, **8.1.1**. Below is the shape; 🔓 = public, 🔑 = any signed-in account, 🔒 = an admin account.
 
 - **System / Auth:** `GET /version`, `GET /openapi.json`, `GET /docs` (🔓); `GET /auth/config` (🔓 `{ signupOpen, turnstileSiteKey }`), `GET /auth/session` (🔓 who this browser is signed in as, or `null`), `POST /auth/register`, `POST /auth/login` (🔓, with `turnstileToken` while Turnstile is on; each answers `{ user }` and sets the session cookie), `POST /auth/passkey/options` and `POST /auth/passkey` (🔓 sign in with a passkey); `DELETE /auth/session` (🔑 log out).
 - **Account (`/account`, 🔑):** `PATCH /password`, `DELETE` (with `{ password }`; an admin gets `403 OwnAdminAccount`, §7), `GET /blocked-tags`, `PUT|DELETE /blocked-tags/{tagId}`; `GET /passkeys`, `POST /passkeys/options` (with `{ password }`), `POST /passkeys`, `PATCH|DELETE /passkeys/{passkeyId}`.
@@ -432,7 +435,7 @@ The **authoritative contract** is the generated OpenAPI 3.1 spec (`backend/opena
 - Times are RFC 3339 in UTC, to the second (`2026-11-07T09:18:09Z`), as the database stores them (§4).
 - **Path ids are bound to models** (`Route::pattern` + `Route::model` in `AppServiceProvider`, one line per parameter name): only digits match a route, and a missing record is a 404 with its resource's problem type (`MediaNotFound`, `TagNotFound`, `CategoryNotFound`, `MappingNotFound`), mapped from the model in `ApiExceptionRenderer`. A new `{…Id}` parameter needs its line there. An id in a body that names nothing is a 422.
 - **Every error under `/api` is an RFC 9457 problem details body**, `application/problem+json`, whatever the request's `Accept`: `{ type, title, status, detail }`. `type` names the failure with a tag URI ending in its PascalCase name (`tag:gallery.mathdad.me,2026:MediaNotFound`, `ApiException::type()`), which the frontend branches on; `title` is the status's reason phrase; `detail` is the message to show. The app raises them as `throw new ApiException('CodeName', 4xx, 'message')`, and `ApiExceptionRenderer` gives the framework's failures the same shape: an unknown path is `404 NotFound`, a wrong method `405 MethodNotAllowed` (with `Allow`), anything uncaught `500 ServerError`, the rate limiters' `429` keeps `Retry-After`.
-- **Statuses:** a failed validation is **422**, with the endpoint's own type (from its Form Request's `errorCodes()`) and `errors`, one `{ message, location }` per broken field (`body.tagName`, `query.limit`, `path.mediaId`); `getFieldError(e, 'tagName')` reads them on the frontend. A value over a limit is refused, never clamped. Malformed JSON is **400** `MalformedJson` (`RejectMalformedJson`). A conflict (a taken name, a duplicate mapping, an implication cycle) is **409**. A missing or failed Turnstile token is **403**.
+- **Statuses:** a failed validation is **422**, with the endpoint's own type (from its Form Request's `errorCodes()`) and `errors`, one `{ message, location }` per broken field (`body.tagName`, `query.limit`, `path.mediaId`); `getFieldError(e, 'tagName')` reads them on the frontend. A value over a limit is refused, never clamped. Malformed JSON is **400** `MalformedJson` (`RejectMalformedJson`); JSON that isn't an object is 422. A conflict (a taken name, a duplicate mapping, an implication cycle) is **409**, `AlreadyExists` when another request took the name after this one's check. A missing or failed Turnstile token is **403**.
 - Danbooru failures: `429 DanbooruRateLimited`, `500 DanbooruAuthFailed` (the API refused the credentials) or `DanbooruNotConfigured`, and `503 DanbooruUnreachable`, `DanbooruUnavailable` or `DanbooruBlocked` (its firewall refused the server; the detail says why, with Cloudflare's Ray ID). An upload with `fetchTags` reports a failed lookup on the file as `tagsError`.
 - Cached GETs add `X-Cache: HIT|MISS`. Rate-limit info is in `X-RateLimit-Remaining` / `Retry-After`.
 - The public reads go through `cache.headers:no_cache;private;etag`: an `ETag`, and `304` for a matching `If-None-Match`. They are `private`, beyond the shared baseline's `no-cache`, because a signed-in browser's blocked tags change what the media listings hold (`App\Support\Viewer`). A new public GET goes inside that group in `routes/api.php`; the docs, the spec and `/media/random` stay outside it.
@@ -843,7 +846,9 @@ Keep these invariants when editing auth or routes:
   The backend job (`php.yml`) runs `composer audit` + `composer lint` (PHP CS Fixer) +
   `composer rector:check` + `composer analyze` (Larastan level 8 + strict and deprecation rules) +
   `composer docs:check` (regenerates `openapi.json`, fails on a diff from git's copy) + `composer test:coverage`
-  (Pest, then the coverage floor). The frontend job (`web.yml`) runs `npm audit --omit=dev`, then
+  (Pest, then the coverage floor), and Psalm's taint analysis (`taint-source`; `shared:php:taint` in
+  `task lint:backend`), which fails where something a request brings reaches SQL, a file or a page
+  unchecked. The frontend job (`web.yml`) runs `npm audit --omit=dev`, then
   `npm run gen:check` (regenerates `src/types/api.generated.ts`, fails on a diff) + `npm run lint`
   (ESLint, type-checked, incl. accessibility) + `npm run lint:css` (Stylelint) + `npm run knip` +
   `npm run format:check` (Prettier) + `npm run build` (vue-tsc + Vite) + `npm run test:coverage`
@@ -881,6 +886,14 @@ Keep these invariants when editing auth or routes:
   new endpoint or field is documented before its test can pass.
   `.github/workflows/scan.yml` runs `osv` on its own every Monday, so an advisory against a lockfile
   no one has changed still shows between pushes.
+- **The attack on the API** (`npm run test:api`, `frontend/e2e/api.attack.ts`, shared-tooling's
+  `attackApi`) sends every operation of `backend/openapi.json` made-up requests for a minute, as a
+  visitor, two accounts and the admin at once, and fails on a 5xx, an operation that answers
+  without its sign-in, one account's things shown to the other, an answer with a field the document
+  doesn't list, or input it rules out being taken. So a limit in the document is one the code
+  checks, the kind of value included (`boolean:strict`, `filled` rather than `sometimes`, `Ids`
+  rather than a cast). `ATTACK_SEED` starts it from other input. What needs a password or a
+  passkey is only ever refused in it; the Pest tests cover that.
 - **Deploys snapshot the database before migrating** — `scripts/deploy.ps1` writes `db/.backups/gallery-<UTC timestamp>.db.gz` with shared-tooling's `Backup-RemoteDatabase` (`sqlite3 .backup`, `PRAGMA integrity_check`, gzip, keeping five) before it swaps the code in, and aborts there if the snapshot fails. The snapshot is deliberately **not** auto-restored by the failure trap — that trap fires on any non-zero exit, including after a migration has already succeeded, and reverting data could discard media uploaded during the deploy window; a failed migration prints the path and the restore command (`rm -f <db>-wal <db>-shm && gunzip -c <snapshot> > <db>`, which keeps the file's owner) instead. The daily copies and the rest of the backups are in [docs/ops.md](docs/ops.md), with their restore steps.
 - **OpenAPI is swagger-php 7's spec attributes** (`use OpenApi\Spec as OAS;`). The document is built
   by `tests/Support/OpenApiDocument::builder()`, which both `composer docs` (`bin/openapi.php`) and

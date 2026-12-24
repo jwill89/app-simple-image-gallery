@@ -24,6 +24,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import {
   ADMIN,
   BACKEND_DIR,
+  CONFIG_CACHE,
   DATA_DIR,
   DATABASE,
   DIST_DIR,
@@ -54,6 +55,7 @@ if (!readFileSync(builtIndex, 'utf8').includes('nonce="__CSP_NONCE__"')) {
 }
 
 rmSync(DATA_DIR, { recursive: true, force: true })
+rmSync(join(BACKEND_DIR, CONFIG_CACHE), { force: true })
 for (const folder of ['media/full', 'media/thumbs', 'dupes']) {
   mkdirSync(join(DATA_DIR, folder), { recursive: true })
 }
@@ -66,6 +68,7 @@ if (resolve(config.trim()) !== resolve(DATABASE)) {
   )
 }
 
+artisan('config:cache')
 artisan('migrate', '--force', '--no-interaction')
 // The fixture's rows, straight into the run's database file through PDO.
 execFileSync(

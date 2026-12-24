@@ -429,7 +429,7 @@ export interface paths {
         /**
          * Add many media to a list
          * @description POST /lists/{listId}/media — Add many media at once. Body:
-         *     { mediaIds: int[] } (at most 2000). Ids of media that don't exist are
+         *     { mediaIds: int[] } (1 to 2000). Ids of media that don't exist are
          *     skipped. Answers { added }, how many weren't in the list already.
          */
         post: operations["addManyToFavoriteList"];
@@ -1197,11 +1197,20 @@ export interface components {
         };
         /** @description Which gallery category a Danbooru category imports into; replaces any mapping it has. */
         CategoryMappingBody: {
-            /** @description Danbooru's number for the category (0 is General). */
+            /**
+             * @description Danbooru's number for the category (0 is General).
+             * @example 5
+             */
             danbooruCategoryId: number;
-            /** @description Danbooru's name for it. */
+            /**
+             * @description Danbooru's name for it.
+             * @example Meta
+             */
             danbooruCategoryName: string;
-            /** @description The gallery category its tags import into. */
+            /**
+             * @description The gallery category its tags import into.
+             * @example 1
+             */
             galleryCategoryId: number;
         };
         /** @description Where to import Danbooru tags from. */
@@ -1211,9 +1220,15 @@ export interface components {
         };
         /** @description A pair of media items that aren't duplicates. */
         DismissalBody: {
-            /** @description One item. */
+            /**
+             * @description One item.
+             * @example 1
+             */
             mediaId1: number;
-            /** @description The other, a different item. */
+            /**
+             * @description The other, a different item.
+             * @example 2
+             */
             mediaId2: number;
         };
         /** @description A list's name. */
@@ -1244,7 +1259,13 @@ export interface components {
         };
         /** @description Tags to apply to a media item, with what they imply. */
         MediaTagsBody: {
-            /** @description The tags' ids; every one must exist. */
+            /**
+             * @description The tags' ids; every one must exist.
+             * @example [
+             *       8,
+             *       16
+             *     ]
+             */
             tagIds: number[];
         };
         /** @description A new passkey's answer to the challenge. */
@@ -1311,8 +1332,11 @@ export interface components {
         TagCategoryCreateBody: {
             /** @description The name; unique without regard to case. */
             categoryName: string;
-            /** @description A tag palette hue (TagCategory::COLORS). */
-            color: string;
+            /**
+             * @description A tag palette hue.
+             * @enum {string}
+             */
+            color: "neutral" | "rose" | "amber" | "emerald" | "sky" | "violet" | "teal" | "orange" | "lime";
             /** @description What the category is for. */
             description?: string | null;
             /** @description Where its tags come in a tag list: lowest first. */
@@ -1322,8 +1346,11 @@ export interface components {
         TagCategoryUpdateBody: {
             /** @description A new name; unique without regard to case. */
             categoryName?: string;
-            /** @description A tag palette hue (TagCategory::COLORS). */
-            color?: string;
+            /**
+             * @description A tag palette hue.
+             * @enum {string}
+             */
+            color?: "neutral" | "rose" | "amber" | "emerald" | "sky" | "violet" | "teal" | "orange" | "lime";
             /** @description What the category is for. */
             description?: string | null;
             /** @description Where its tags come in a tag list: lowest first. */
@@ -1341,9 +1368,15 @@ export interface components {
         };
         /** @description A new implication: applying the tag applies the implied tag too. */
         TagImplicationBody: {
-            /** @description The implying tag. */
+            /**
+             * @description The implying tag.
+             * @example 16
+             */
             tagId: number;
-            /** @description The implied tag; it may not lead back to the implying one. */
+            /**
+             * @description The implied tag; it may not lead back to the implying one.
+             * @example 8
+             */
             impliedTagId: number;
         };
         /** @description A Danbooru tag name and the gallery tag name it imports as. */
@@ -1362,7 +1395,10 @@ export interface components {
         };
         /** @description Where to move a tag's media. */
         TagMigrateBody: {
-            /** @description The tag that receives the media. */
+            /**
+             * @description The tag that receives the media.
+             * @example 1
+             */
             targetTagId: number;
         };
         /** @description A tag's changes: the fields sent change, the rest stay. */
@@ -2665,7 +2701,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["TagMappingUpdateBody"];
             };
@@ -3634,7 +3670,7 @@ export interface operations {
             content: {
                 "multipart/form-data": {
                     /** @description The files: images or videos, each at most 100 MB. */
-                    "files[]"?: string[];
+                    "files[]": string[];
                     /** @description Queue a Danbooru tag lookup for each file added. */
                     fetchTags?: boolean;
                 };
@@ -3668,7 +3704,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description NoFilesUploaded */
+            /** @description NoFilesUploaded, InvalidInput (fetchTags is neither true nor false) */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -4235,6 +4271,15 @@ export interface operations {
             };
             /** @description MediaNotFound, NotFoundOnDanbooru */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description InvalidInput */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4934,7 +4979,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["SavedSearchUpdateBody"];
             };
@@ -5303,7 +5348,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["TagCategoryUpdateBody"];
             };
@@ -5633,7 +5678,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["TagUpdateBody"];
             };
@@ -6161,7 +6206,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "application/json": components["schemas"]["UserUpdateBody"];
             };

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Support\CacheGroup;
+use App\Support\Links;
 use App\Support\ResponseCache;
 use Database\Factories\MediaFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -122,7 +123,7 @@ class Media extends Model
      */
     public function attachTags(array $tagIds): void
     {
-        $this->tags()->syncWithoutDetaching($tagIds);
+        Links::add($this->tags(), $tagIds);
         self::tagsChanged();
     }
 

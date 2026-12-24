@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Support\CacheGroup;
+use App\Support\Links;
 use App\Support\ResponseCache;
 use Database\Factories\TagFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -138,7 +139,7 @@ class Tag extends Model
     /** Make this tag imply $implied (once: one that exists already is no error). */
     public function imply(self $implied): void
     {
-        $this->implies()->syncWithoutDetaching([$implied->tag_id]);
+        Links::add($this->implies(), [$implied->tag_id]);
         app(ResponseCache::class)->bump(CacheGroup::Tags);
     }
 

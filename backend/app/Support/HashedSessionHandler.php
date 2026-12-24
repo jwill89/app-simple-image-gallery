@@ -8,6 +8,7 @@ use Illuminate\Session\DatabaseSessionHandler;
 use Illuminate\Session\ExistenceAwareInterface;
 use Override;
 use SessionHandlerInterface;
+use SessionIdInterface;
 
 /**
  * Stores each session under the SHA-256 of its id, so the sessions table and
@@ -17,8 +18,11 @@ use SessionHandlerInterface;
  *
  * It wraps Laravel's database handler instead of extending it: that handler's
  * write() calls its own read(), which an override would hash a second time.
+ *
+ * PHP 8.6 warns about a handler without create_sid() and validateId(), and
+ * Laravel turns the warning into a failed request.
  */
-final class HashedSessionHandler implements ExistenceAwareInterface, SessionHandlerInterface
+final class HashedSessionHandler implements ExistenceAwareInterface, SessionHandlerInterface, SessionIdInterface
 {
     /** Whether the session last read or written has a row. */
     private bool $stored = false;
@@ -47,6 +51,17 @@ final class HashedSessionHandler implements ExistenceAwareInterface, SessionHand
     public function close(): bool
     {
         return $this->inner->close();
+    }
+
+    #[Override]
+    public function create_sid(): string
+    {
+        return $this->inner->create_sid();
+    }
+
+    public function validateId(string $id): bool
+    {
+        return $this->inner->validateId(self::key($id));
     }
 
     #[Override]
