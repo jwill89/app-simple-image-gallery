@@ -19,7 +19,7 @@ return RectorConfig::configure()
         __DIR__ . '/tests',
     ])
     ->withSets([__DIR__ . '/../shared/lint/php/rector-set.php'])
-    ->withPhpSets(php85: true)
+    ->withPhpSets(php86: true)
     ->withComposerBased(laravel: true)
     ->withSkip([
         // The baseline's down() is empty on purpose, and its comment says why: rolling it

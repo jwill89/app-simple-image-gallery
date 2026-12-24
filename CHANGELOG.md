@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [8.5.4] - 2026-12-22
 
+Needs a one-time step at deploy (docs/ops.md, Host setup).
+
+### Changed
+
+- The server runs on PHP 8.6.
+
 ### Fixed
 
 - Adding the same tag to a picture, or the same picture to a list, twice at the same moment no longer fails with a server error.

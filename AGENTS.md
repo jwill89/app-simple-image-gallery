@@ -44,7 +44,7 @@ SaaS. Key features:
 
 | Layer | Tech |
 | --- | --- |
-| Backend | PHP **8.5**, **Laravel 13**: Eloquent, Form Requests, API Resources, the session guard, the database queue, the scheduler; `laravel/passkeys` (WebAuthn) |
+| Backend | PHP **8.6**, **Laravel 13**: Eloquent, Form Requests, API Resources, the session guard, the database queue, the scheduler; `laravel/passkeys` (WebAuthn) |
 | Database | **SQLite** (one file, WAL mode); Laravel migrations in `backend/database/migrations/` |
 | Image/video tooling | `ffmpeg`/`ffprobe` through Laravel's `Process`, PHP GD, `intervention/imagehash` (perceptual hash, always on GD) |
 | HTTP client | Laravel's `Http` for Danbooru, faked in tests |
@@ -736,8 +736,8 @@ Keep these invariants when editing auth or routes:
   asked for at once. The site's PHP-FPM pool runs at most 4
   processes (`deploy/php-fpm.conf`). PHP's errors still go to the vhost's `ErrorLog`, as
   `[proxy_fcgi:error] … AH01071: Got error 'PHP message: …'` (one request's messages on one
-  line), and a copy goes to `/var/log/php8.5-fpm.log`.
-- **Xdebug is installed on the droplet but switched off** (`phpdismod -v 8.5 xdebug`, 2026-11-03). It had been loaded for every PHP request, and its cost was most of a cached read: `/api/version` took 28 ms with it and 14 ms without. After debugging with it, restart `php8.5-fpm` and the `gallery-queue` worker once it is off again.
+  line), and a copy goes to `/var/log/php8.6-fpm.log`.
+- **Xdebug is installed on the droplet but switched off** (`phpdismod -v 8.6 xdebug`). It had been loaded for every PHP request, and its cost was most of a cached read: `/api/version` took 28 ms with it and 14 ms without. After debugging with it, restart `php8.6-fpm` and the `gallery-queue` worker once it is off again.
 - **The duplicate scan is the heaviest operation** (`gallery:dupes`, or `POST /duplicates/scan`):
   LSH banding → Hamming filter → a comparison of each remaining pair's `@2x` thumbnails (not
   originals, to bound memory); it raises `memory_limit`/`max_execution_time` for the run.
@@ -909,7 +909,7 @@ Keep these invariants when editing auth or routes:
   distances mean nothing. Hashing is pinned to GD because the hash otherwise depends on whether
   Imagick is loaded. A fingerprint that can't be recomputed is cleared rather than kept, so a
   failure drops that image from the scan instead of leaving a stale-format hash in it.
-- **`config.platform.php` in `backend/composer.json` is the droplet's PHP**, 8.5.14 as of 2026-12.
+- **`config.platform.php` in `backend/composer.json` is the droplet's PHP**, 8.6.1 as of 2026-12.
 - **Converting a file's line endings does *not* fix line endings already escaped inside a generated artifact.** `openapi.json` once carried `\r\n` inside descriptions taken from docblocks, and needed `composer docs` to clear (the `OpenApiSpecTest` catches this).
 - **Do not upgrade to TypeScript 7 yet.** TS 7 is the native port and removed the `./lib/tsc`
   subpath from its package `exports`. `vue-tsc` resolves that path directly and exits with

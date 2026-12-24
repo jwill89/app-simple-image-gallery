@@ -5,7 +5,7 @@
     "description": "A self-hosted personal media gallery for images, GIFs, and videos with Danbooru-style tagging (Laravel backend).",
     "license": "MIT",
     "require": {
-        "php": "^8.5",
+        "php": "^8.6",
         "ext-curl": "*",
         "ext-fileinfo": "*",
         "ext-gd": "*",
@@ -101,7 +101,7 @@
             "phpstan/extension-installer": true
         },
         "platform": {
-            "php": "8.5.14"
+            "php": "8.6.1"
         },
         "policy": {
             "abandoned": {

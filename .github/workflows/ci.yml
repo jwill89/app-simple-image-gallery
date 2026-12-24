@@ -36,7 +36,7 @@ jobs:
     uses: jwill89/shared-tooling/.github/workflows/php.yml@v4.12.0
     with:
       dir: backend
-      php-version: '8.5'
+      php-version: '8.6'
       # The ext-* composer.json requires; Laravel's others are in setup-php's defaults.
       extensions: pdo, pdo_sqlite, curl, fileinfo, gd, mbstring
       coverage: pcov
@@ -70,7 +70,7 @@ jobs:
     with:
       dir: frontend
       api-script: test:api
-      php-version: '8.5'
+      php-version: '8.6'
       php-extensions: pdo, pdo_sqlite, curl, fileinfo, gd, mbstring
       composer-dir: backend
       # The app reads .env and needs an APP_KEY; the run sets everything else it uses.

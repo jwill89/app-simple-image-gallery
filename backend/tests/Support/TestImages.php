@@ -81,7 +81,7 @@ final class TestImages
 
     private static function color(\GdImage $image, int $red, int $green, int $blue): int
     {
-        $channel = static fn(int $value): int => max(0, min(255, $value));
+        $channel = static fn(int $value): int => clamp($value, 0, 255);
         $color = imagecolorallocate($image, $channel($red), $channel($green), $channel($blue));
         if ($color === false) {
             throw new \RuntimeException('Could not allocate a color.');

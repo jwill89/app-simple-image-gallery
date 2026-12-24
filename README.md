@@ -37,14 +37,14 @@ searches, and admin-gated uploads.
 
 ## Tech stack
 
-- **Backend:** PHP 8.5, [Laravel 13](https://laravel.com/) (Eloquent, the session guard, the database queue and scheduler), SQLite (WAL).
+- **Backend:** PHP 8.6, [Laravel 13](https://laravel.com/) (Eloquent, the session guard, the database queue and scheduler), SQLite (WAL).
 - **Frontend:** Vue 3 + TypeScript, Pinia, Vue Router, Vite, and the component kit ([shared-components-vue](https://github.com/jwill89/shared-components-vue)) for every screen.
 - **Media tooling:** `ffmpeg`/`ffprobe` (thumbnails, video metadata), PHP GD +
   `intervention/imagehash` (fingerprinting / duplicate detection).
 
 ## Requirements
 
-- PHP **8.5+** with `pdo_sqlite`, `curl`, `fileinfo`, `mbstring`, and **GD** (WebP, ideally AVIF)
+- PHP **8.6+** with `pdo_sqlite`, `curl`, `fileinfo`, `mbstring`, and **GD** (WebP, ideally AVIF)
   extensions. `composer install` refuses to run without them.
 - `ffmpeg` and `ffprobe` on the system `PATH` (thumbnails and video metadata).
 - Apache with `mod_rewrite`, serving the app's `public/` folder.
@@ -119,7 +119,7 @@ searches, and admin-gated uploads.
    Copy `frontend/dist/*` into `backend/public/`, except `index.html`, which goes to
    `backend/resources/spa/index.html`, where the SPA shell reads it. The deploy script does this.
 
-5. **Serve** `backend/public/` with Apache (PHP 8.5, `AllowOverride All`, `FollowSymLinks`),
+5. **Serve** `backend/public/` with Apache (PHP 8.6, `AllowOverride All`, `FollowSymLinks`),
    preferably the event MPM with PHP-FPM: under prefork, each process sits out a request's
    keep-alive, and thumbnails queue. Its `.htaccess` serves real files (the built SPA, media) and
    sends everything else to Laravel: `/api` to the API, and every other path to the SPA shell,

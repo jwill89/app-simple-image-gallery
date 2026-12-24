@@ -396,7 +396,7 @@ __SNAPSHOT__
 # storage/ is left to root; then the PHP-FPM pool, the cron file and the worker's unit go in
 # where they differ and the worker starts on the new code (Install-HostConfig, which puts the
 # files back and fails the deploy if the pool doesn't answer or the worker doesn't stay up).
-$hostConfig = Install-HostConfig -AsStep -Name 'gallery' -PhpPool "deploy/$poolFile" -PhpVersion '8.5' `
+$hostConfig = Install-HostConfig -AsStep -Name 'gallery' -PhpPool "deploy/$poolFile" -PhpVersion '8.6' `
     -CronFile "deploy/$cronFile" -CronName 'gallery-scheduler' -Unit "deploy/$unitFile" -Service $worker -NoBackup:$NoBackup
 $afterSwap = Format-RemoteScript -Value @{ WORKER = $worker; SERVICE_USER = $serviceUser; MIGRATE = $migrate; HOST_CONFIG = $hostConfig } -Template @'
 artisan() { runuser -u '__SERVICE_USER__' -- php artisan "$@"; }

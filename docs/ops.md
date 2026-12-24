@@ -12,15 +12,18 @@ The gallery is a PHP site on the shared host: Apache serves `<web root>/public`,
 W='<web root>'
 SU='<service user>'
 
-# PHP 8.5 with the extensions the app uses (exif, fileinfo, openssl and sodium come with php8.5-common), SQLite, ffmpeg.
-apt-get install -y php8.5-fpm php8.5-cli php8.5-bcmath php8.5-curl php8.5-gd php8.5-intl php8.5-mbstring php8.5-sqlite3 php8.5-xml php8.5-zip sqlite3 ffmpeg
+# PHP 8.6 with the extensions the app uses (exif, fileinfo, openssl and sodium come with php8.6-common), SQLite, ffmpeg.
+apt-get install -y php8.6-fpm php8.6-cli php8.6-bcmath php8.6-curl php8.6-gd php8.6-intl php8.6-mbstring php8.6-sqlite3 php8.6-xml php8.6-zip sqlite3 ffmpeg
+# Plain `php` runs the deploy's artisan commands, the queue worker and the scheduler.
+update-alternatives --set php /usr/bin/php8.6
 
 # Apache: TLS, headers (HSTS), the visitor's address from Cloudflare, rewrites, expiry headers, HTTP/2.
 a2enmod ssl headers remoteip rewrite expires http2 proxy_fcgi
 [ -s /etc/apache2/cloudflare-ips.txt ] || { curl -fsS https://www.cloudflare.com/ips-v4; echo; curl -fsS https://www.cloudflare.com/ips-v6; echo; } > /etc/apache2/cloudflare-ips.txt
 
 # PHP-FPM's pools share one cache of compiled files; this has it check that a pool's account may read a file before handing it over.
-grep -qs '^opcache.validate_permission=1' /etc/php/8.5/fpm/conf.d/99-site-accounts.ini || { echo 'opcache.validate_permission=1' > /etc/php/8.5/fpm/conf.d/99-site-accounts.ini && systemctl restart php8.5-fpm; }
+grep -qs '^opcache.validate_permission=1' /etc/php/8.6/fpm/conf.d/99-site-accounts.ini || { echo 'opcache.validate_permission=1' > /etc/php/8.6/fpm/conf.d/99-site-accounts.ini && systemctl restart php8.6-fpm; }
+systemctl enable --now php8.6-fpm
 
 # The site's account: a locked system account with a group of its own, no home and no shell.
 id -u "$SU" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SU"
@@ -64,7 +67,7 @@ The Apache vhost, the PHP-FPM pool, the queue worker's unit and the scheduler's 
 | Template | Installed as | By |
 | --- | --- | --- |
 | `deploy/apache-vhost.conf` | `/etc/apache2/sites-available/gallery.mathdad.me.conf`, enabled | `Switch-RemoteItemSet -Vhost`, before the code is swapped in |
-| `deploy/php-fpm.conf` | `/etc/php/8.5/fpm/pool.d/gallery.conf` | `Install-HostConfig`, after the swap; PHP-FPM must accept it and answer on `/run/php/gallery.sock` |
+| `deploy/php-fpm.conf` | `/etc/php/8.6/fpm/pool.d/gallery.conf` | `Install-HostConfig`, after the swap; PHP-FPM must accept it and answer on `/run/php/gallery.sock` |
 | `deploy/gallery-queue.service` | `/etc/systemd/system/gallery-queue.service` | `Install-HostConfig`, after the swap; the worker restarts on the new code and must stay active |
 | `deploy/gallery-scheduler.cron` | `/etc/cron.d/gallery-scheduler` | `Install-HostConfig`, after the swap |
 
@@ -172,7 +175,7 @@ After every deploy, in a fresh browser tab with the console open:
 - `/api/docs` draws the API reference.
 - `curl -sI https://gallery.mathdad.me/ | grep -iE 'strict-transport-security|content-security-policy|referrer-policy'` shows `max-age=31536000`, a policy with a nonce, and `same-origin`, and `curl -sI https://gallery.mathdad.me/ | grep -ci '^x-content-type-options'` prints `1`: Apache adds the header for its own files and must not repeat it on the app's answers.
 - An upload (as an admin) gets its thumbnail within a minute: the worker ran ffmpeg and GD under its hardening.
-- On the host: `systemctl is-active gallery-queue` is `active`, `ps -o user= -p "$(systemctl show -p MainPID --value gallery-queue)"` and, while a page loads, `ps -C php-fpm8.5 -o user=,cmd= | grep 'pool gallery'` show `<service user>`, and `journalctl -u gallery-queue -n 30` shows no errors.
+- On the host: `systemctl is-active gallery-queue` is `active`, `ps -o user= -p "$(systemctl show -p MainPID --value gallery-queue)"` and, while a page loads, `ps -C php-fpm8.6 -o user=,cmd= | grep 'pool gallery'` show `<service user>`, and `journalctl -u gallery-queue -n 30` shows no errors.
 - `tail -n 3 /var/log/apache2/access.log`, after loading a page, shows your own address, not a Cloudflare one.
 - `curl -s -o /dev/null -w '%{http_code}\n' https://gallery.mathdad.me/assets/missing.js` is 404, and so is `/media/thumbs/` (no listing).
 - `ls /etc/apache2/sites-enabled | grep gallery` lists one site; `stat -c '%a %U:%G' /etc/cron.d/gallery-scheduler` is `644 root:root`.
@@ -378,4 +381,4 @@ It needs the previous copies, so it can't follow a `-NoBackup` deploy. The datab
 - The queue worker: `journalctl -u gallery-queue` (each hourly run's `Consumed … memory peak` line on exit, and anything it prints).
 - The scheduler: cron's own lines, `journalctl -u cron | grep gallery` (the schedule's output goes to `/dev/null`; its work logs to `laravel.log`).
 - The daily backup: `journalctl -t gallery-backup`, and `systemctl list-timers gallery-backup.timer`.
-- Apache: `/var/log/apache2/error.log` and `access.log`, with PHP's errors in the error log as `[proxy_fcgi:error] … AH01071: Got error 'PHP message: …'` lines; PHP-FPM's own `/var/log/php8.5-fpm.log`.
+- Apache: `/var/log/apache2/error.log` and `access.log`, with PHP's errors in the error log as `[proxy_fcgi:error] … AH01071: Got error 'PHP message: …'` lines; PHP-FPM's own `/var/log/php8.6-fpm.log`.

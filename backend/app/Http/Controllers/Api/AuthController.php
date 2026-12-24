@@ -121,7 +121,7 @@ final class AuthController extends Controller
                 'Retry-After' => (string) RateLimiter::availableIn($throttleKey),
             ]);
         }
-        RateLimiter::hit($throttleKey, self::SIGNUP_WINDOW);
+        RateLimiter::increment($throttleKey, self::SIGNUP_WINDOW);
         $this->turnstile->verify(self::turnstileToken($request), 'register', $request->ip());
 
         $user = User::query()->create([
@@ -220,7 +220,7 @@ final class AuthController extends Controller
                 'Retry-After' => (string) RateLimiter::availableIn($throttleKey),
             ]);
         }
-        RateLimiter::hit($throttleKey, self::LOGIN_WINDOW);
+        RateLimiter::increment($throttleKey, self::LOGIN_WINDOW);
     }
 
     /**
