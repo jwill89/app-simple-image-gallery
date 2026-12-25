@@ -14,6 +14,9 @@ use App\Models\SavedSearch;
 use App\Models\Tag;
 use App\Models\TagCategory;
 use App\Models\User;
+use App\Services\Media\LocalMediaReader;
+use App\Services\Media\MediaReader;
+use App\Services\Media\SocketMediaReader;
 use App\Support\ClientAddress;
 use App\Support\HashedSessionHandler;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -34,8 +37,17 @@ class AppServiceProvider extends ServiceProvider
 
     public const int TAG_CHANGES_A_DAY = 1000;
 
+    /** Where the media reader listens on the host; its socket unit's ListenStream. */
+    private const string MEDIA_READER = 'unix:///run/gallery-media.sock';
+
     public function register(): void
     {
+        // In production no media file is opened with ffmpeg or GD outside the media
+        // reader's own process, even while that service is down.
+        $this->app->bind(MediaReader::class, static fn(Application $app): MediaReader => $app->environment('production')
+            ? new SocketMediaReader(self::MEDIA_READER)
+            : $app->make(LocalMediaReader::class));
+
         // Passkeys go through PasskeyController, under /api with the rest; the
         // package's own routes would keep the challenge in a web session.
         Passkeys::ignoreRoutes();

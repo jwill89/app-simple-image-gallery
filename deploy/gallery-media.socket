@@ -1,0 +1,22 @@
+# Where the gallery sends each media file to be read: systemd listens here and starts one
+# run of the media reader (gallery-media@.service) for each connection. Every deploy
+# (scripts/deploy.ps1) fills in the site's account and installs the unit where it differs.
+
+[Unit]
+Description=Gallery media reader's socket
+
+[Socket]
+ListenStream=/run/gallery-media.sock
+# Only the site's account may connect.
+SocketUser=__SERVICE_USER__
+SocketGroup=__SERVICE_USER__
+SocketMode=0600
+Accept=yes
+# The queue worker reads one file at a time, which leaves one for an upload. A connection
+# past these is closed at once, and the app asks again.
+MaxConnections=2
+# Never given up on: a burst of connections slows it (PollLimitBurst=) and no more.
+TriggerLimitIntervalSec=0
+
+[Install]
+WantedBy=sockets.target

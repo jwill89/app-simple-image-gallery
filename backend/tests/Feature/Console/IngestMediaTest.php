@@ -16,14 +16,13 @@ use Tests\Support\ContractFixture;
 // file is gone are removed. The queue runs jobs inline here
 // (QUEUE_CONNECTION=sync), so each run ingests at once.
 
-/**
- * The ffmpeg arguments that write a thumbnail.
- *
- * @return list<string>
- */
-function thumbnailCommand(string $source, string $filter, string $output): array
+/** Whether $process is ffmpeg making a WebP thumbnail of $source through $filter. */
+function makesThumbnail(PendingProcess $process, string $source, string $filter): bool
 {
-    return ['ffmpeg', '-i', $source, '-vf', $filter, '-frames:v', '1', '-c:v', 'libwebp', '-q:v', '80', '-y', $output];
+    $command = (array) $process->command;
+
+    return str_ends_with((string) array_pop($command), '.webp')
+        && $command === ['ffmpeg', '-i', $source, '-vf', $filter, '-frames:v', '1', '-c:v', 'libwebp', '-q:v', '80', '-y'];
 }
 
 function scale(int $size): string
@@ -136,13 +135,13 @@ test('nothing is removed when the media path looks wrong', function (string $pro
 
 test('thumbnails and video metadata come from ffmpeg and ffprobe, called as cron.php called them', function (): void {
     $folder = config()->string('gallery.media_path');
-    // ffmpeg writes what it is asked to; ffprobe describes a 1080p clip.
+    // ffmpeg writes the filter it was given; ffprobe describes a 1080p clip.
     Process::fake(static function (PendingProcess $process): Illuminate\Contracts\Process\ProcessResult {
         $command = (array) $process->command;
         if ($command[0] === 'ffprobe') {
             return Process::result((string) json_encode(['streams' => [['width' => 1920, 'height' => 1080]], 'format' => ['duration' => '12.345']]));
         }
-        File::put(end($command), 'webp');
+        File::put(end($command), (string) $command[4]);
 
         return Process::result();
     });
@@ -151,13 +150,17 @@ test('thumbnails and video metadata come from ffmpeg and ffprobe, called as cron
 
     command('gallery:ingest')->assertSuccessful();
 
-    $still = "{$folder}/still.png";
-    Process::assertRan(static fn(PendingProcess $process): bool => $process->command === thumbnailCommand($still, scale(200), "{$folder}/thumbs/still.webp"));
-    Process::assertRan(static fn(PendingProcess $process): bool => $process->command === thumbnailCommand($still, scale(400), "{$folder}/thumbs/still@2x.webp"));
+    Process::assertRan(static fn(PendingProcess $process): bool => makesThumbnail($process, "{$folder}/still.png", scale(200)));
+    Process::assertRan(static fn(PendingProcess $process): bool => makesThumbnail($process, "{$folder}/still.png", scale(400)));
     // A video's frame is chosen by the thumbnail filter, from frames already scaled down;
     // it worked, so no first-frame retry.
-    Process::assertRan(static fn(PendingProcess $process): bool => $process->command === thumbnailCommand("{$folder}/clip.mp4", scale(200) . ',thumbnail', "{$folder}/thumbs/clip.webp"));
-    Process::assertNotRan(static fn(PendingProcess $process): bool => $process->command === thumbnailCommand("{$folder}/clip.mp4", scale(200), "{$folder}/thumbs/clip.webp"));
+    Process::assertRan(static fn(PendingProcess $process): bool => makesThumbnail($process, "{$folder}/clip.mp4", scale(200) . ',thumbnail'));
+    Process::assertNotRan(static fn(PendingProcess $process): bool => makesThumbnail($process, "{$folder}/clip.mp4", scale(200)));
+
+    // Each lands under its own size's name.
+    expect(File::get("{$folder}/thumbs/still.webp"))->toBe(scale(200))
+        ->and(File::get("{$folder}/thumbs/still@2x.webp"))->toBe(scale(400))
+        ->and(File::get("{$folder}/thumbs/clip.webp"))->toBe(scale(200) . ',thumbnail');
 
     expect(Media::query()->where('file_name', 'clip.mp4')->firstOrFail()->only(['media_type', 'width', 'height', 'duration']))
         ->toBe(['media_type' => 'video', 'width' => 1920, 'height' => 1080, 'duration' => 12.35]);
@@ -178,7 +181,7 @@ test('when the thumbnail filter fails on a video, its first frame is used', func
 
     command('gallery:ingest')->assertSuccessful();
 
-    Process::assertRan(static fn(PendingProcess $process): bool => $process->command === thumbnailCommand("{$folder}/short.mp4", scale(400), "{$folder}/thumbs/short@2x.webp"));
+    Process::assertRan(static fn(PendingProcess $process): bool => makesThumbnail($process, "{$folder}/short.mp4", scale(400)));
     expect(File::isFile("{$folder}/thumbs/short@2x.webp"))->toBeTrue();
 });
 

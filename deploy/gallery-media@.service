@@ -1,0 +1,68 @@
+# One run of the gallery's media reader, for one connection to gallery-media.socket: it is
+# sent a media file, reads it with ffmpeg and GD, answers and ends. Every deploy
+# (scripts/deploy.ps1) fills in the web root and the accounts and installs the unit where it
+# differs.
+#
+# It is apart from the site so a file made to take over one of those tools finds nothing to
+# take: no settings, no database, no other media file and no network.
+
+[Unit]
+Description=Gallery media reader
+# A run that failed is said in the journal, and not kept as a failed unit.
+CollectMode=inactive-or-failed
+
+[Service]
+# An account of its own, and none of the site's groups.
+User=__READER_USER__
+Group=__READER_USER__
+# No limit of PHP's own: MemoryMax= is the one that counts, and holds ffmpeg too.
+ExecStart=/usr/bin/php -d memory_limit=-1 __WEB_ROOT__/media-reader
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+SyslogIdentifier=gallery-media
+# Over the longest a file can take: ffprobe once and ffmpeg four times, each stopped after
+# 60 seconds. The app waits 340 seconds for an answer.
+RuntimeMaxSec=330
+TimeoutStopSec=5
+# Reading a file yields to the site's requests, and shares its limits with the host's other
+# background work, where the host sets any for it.
+Slice=batch.slice
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+# Twice the peak of the heaviest file, a 60-megapixel image. When a file needs more, the
+# kernel stops the tool that asked, and the rest of the reading still answers.
+MemoryMax=976M
+OOMPolicy=continue
+TasksMax=64
+
+# The standard hardening for a service unit, and more: no network, no socket of any kind but
+# the one it was started with, and none of the site's own folders. It writes only to its
+# private /tmp, which goes with it, and neither sees another run's processes, whose files it
+# could reach through them, nor shares memory with anything.
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+InaccessiblePaths=/dev/shm -__WEB_ROOT__/.env -__WEB_ROOT__/bootstrap -__WEB_ROOT__/storage -__WEB_ROOT__/db -__WEB_ROOT__/media -__WEB_ROOT__/dupes -__WEB_ROOT__/.deploy-backup
+ProtectProc=invisible
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+PrivatePIDs=yes
+PrivateIPC=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=none
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallFilter=@system-service
+SystemCallArchitectures=native
+CapabilityBoundingSet=

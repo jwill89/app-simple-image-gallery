@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * `php media-reader`: one run of the media reader, which reads the one file sent
+ * on standard input and answers on standard output (MediaReaderServer). systemd
+ * starts it with both on the app's connection, as an account that can open
+ * neither .env nor the data, so it doesn't boot the app, which needs them.
+ */
+
+use App\Services\Fingerprinter;
+use App\Services\Media\LocalMediaReader;
+use App\Services\Media\MediaMetadata;
+use App\Services\Media\MediaReaderServer;
+use App\Services\Media\Thumbnailer;
+use Illuminate\Process\Factory;
+
+require __DIR__ . '/vendor/autoload.php';
+
+// A warning printed into the answer would spoil it.
+ini_set('display_errors', 'stderr');
+
+$processes = new Factory();
+$reader = new LocalMediaReader(new Fingerprinter(), new MediaMetadata($processes), new Thumbnailer($processes));
+new MediaReaderServer($reader)->serve(STDIN, STDOUT);

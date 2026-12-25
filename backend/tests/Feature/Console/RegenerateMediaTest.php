@@ -61,18 +61,27 @@ test('fingerprints are computed again for images, and cleared where they can\'t 
 test('thumbnails are made again, and leftovers in an older format are removed first', function (): void {
     $folder = config()->string('gallery.media_path');
     storedMedia('tiny.png');
+    // ffmpeg makes the small thumbnail and fails on the large one.
+    Process::fake(static function (PendingProcess $process): Illuminate\Contracts\Process\ProcessResult {
+        $command = (array) $process->command;
+        if (str_contains((string) $command[4], '400')) {
+            return Process::result(errorOutput: 'no memory left', exitCode: 1);
+        }
+        File::put((string) end($command), 'a new one');
+
+        return Process::result();
+    });
     File::ensureDirectoryExists("{$folder}/thumbs");
     File::put("{$folder}/thumbs/old.jpg", 'a thumbnail from before WebP');
     File::put("{$folder}/thumbs/tiny.webp", 'the current one');
+    File::put("{$folder}/thumbs/tiny@2x.webp", 'the current one');
 
     command('gallery:regenerate thumbnails')->expectsOutput('Removed 1 old thumbnail file(s).')->assertSuccessful();
 
-    expect(array_map(static fn(SplFileInfo $file): string => $file->getFilename(), File::files("{$folder}/thumbs")))->toBe(['tiny.webp']);
-    Process::assertRan(static function (PendingProcess $process) use ($folder): bool {
-        $command = (array) $process->command;
-
-        return $command[2] === "{$folder}/full/tiny.png" && end($command) === "{$folder}/thumbs/tiny@2x.webp";
-    });
+    expect(array_map(static fn(SplFileInfo $file): string => $file->getFilename(), File::files("{$folder}/thumbs")))->toBe(['tiny.webp', 'tiny@2x.webp'])
+        ->and(File::get("{$folder}/thumbs/tiny.webp"))->toBe('a new one')
+        // One that can't be made leaves the one there was.
+        ->and(File::get("{$folder}/thumbs/tiny@2x.webp"))->toBe('the current one');
 });
 
 test('an item whose file is missing is skipped for thumbnails and metadata', function (): void {

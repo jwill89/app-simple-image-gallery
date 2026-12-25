@@ -48,6 +48,7 @@ php artisan gallery:import-tags [id]      # a Danbooru import for every item, or
 php artisan gallery:regenerate thumbnails # or fingerprints, or metadata: rebuild from each item's file
 php artisan gallery:dupes                 # scan for duplicates; --max-distance, --max-region-diff, --tune
 php artisan gallery:locations             # list the photos whose files hold location data, never the place
+php artisan gallery:check-reader          # does the media reader answer, and do its tools work? (production)
 ```
 
-`routes/console.php` schedules the ingest every night at midnight, in `GALLERY_SCHEDULE_TIMEZONE`; cron runs `php artisan schedule:run` every minute. Thumbnails and video metadata need `ffmpeg` and `ffprobe` on the path.
+`routes/console.php` schedules the ingest every night at midnight, in `GALLERY_SCHEDULE_TIMEZONE`; cron runs `php artisan schedule:run` every minute. Thumbnails and video metadata need `ffmpeg` and `ffprobe` on the path. In production a service of its own runs them (`media-reader`); locally the app does.

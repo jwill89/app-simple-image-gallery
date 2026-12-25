@@ -18,6 +18,6 @@ return new PhpCsFixer\Config()
         PhpCsFixer\Finder::create()
             ->in([__DIR__ . '/app', __DIR__ . '/bootstrap', __DIR__ . '/config', __DIR__ . '/database', __DIR__ . '/routes', __DIR__ . '/tests'])
             ->notPath('cache')
-            ->append([__FILE__, __DIR__ . '/rector.php', __DIR__ . '/public/index.php'])
+            ->append([__FILE__, __DIR__ . '/media-reader', __DIR__ . '/rector.php', __DIR__ . '/public/index.php'])
     )
     ->setCacheFile(__DIR__ . '/.php-cs-fixer.cache');

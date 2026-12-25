@@ -4,39 +4,41 @@ declare(strict_types=1);
 
 namespace App\Services\Media;
 
-use Illuminate\Support\Facades\Process;
+use Illuminate\Process\Factory;
 use Symfony\Component\Process\Exception\RuntimeException;
 
 /**
- * A media file's width, height, duration and size, as the media row stores
- * them. Images are read with getimagesize(); videos and animated GIFs with
- * ffprobe, falling back to getimagesize() (which knows GIFs) for the
- * dimensions when ffprobe isn't installed or can't read the file. Anything
- * unreadable is 0.
+ * A media file's width, height and duration, as the media row stores them.
+ * Images are read with getimagesize(); videos and animated GIFs with ffprobe,
+ * falling back to getimagesize() (which knows GIFs) for the dimensions when
+ * ffprobe isn't installed or can't read the file. Anything unreadable is 0.
  */
-final class MediaMetadata
+final readonly class MediaMetadata
 {
-    /** @return array{width: int, height: int, duration: float, file_size: int} */
+    /** ffprobe is stopped after this many seconds. */
+    private const int TIME_LIMIT = 60;
+
+    public function __construct(private Factory $processes) {}
+
+    /** @return array{width: int, height: int, duration: float} */
     public function read(string $path, string $mediaType): array
     {
-        $size = @filesize($path);
-        $metadata = ['width' => 0, 'height' => 0, 'duration' => 0.0, 'file_size' => $size === false ? 0 : $size];
-
         $probe = $mediaType === 'video' ? $this->probe($path) : null;
         if ($probe !== null) {
-            return [...$metadata, ...$probe];
+            return $probe;
         }
 
         $image = @getimagesize($path);
 
-        return $image === false ? $metadata : [...$metadata, 'width' => $image[0], 'height' => $image[1]];
+        return ['width' => $image[0] ?? 0, 'height' => $image[1] ?? 0, 'duration' => 0.0];
     }
 
     /** @return array{width: int, height: int, duration: float}|null */
     private function probe(string $path): ?array
     {
         try {
-            $result = Process::run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', $path]);
+            $result = $this->processes->newPendingProcess()->timeout(self::TIME_LIMIT)
+                ->run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', $path]);
         } catch (RuntimeException) {
             return null;
         }

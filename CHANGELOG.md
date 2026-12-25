@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.6.1] - 2026-12-24
+
+Needs a one-time step at deploy (docs/ops.md, Upgrading to 8.6.1).
+
+### Security
+
+- Pictures and videos are opened in a closed-off process of their own, which can't reach the network, the gallery's settings, its database or the other pictures. A file made to attack the tools that read it finds nothing there to take. This covers uploads, the nightly ingest and rebuilds.
+
 ## [8.6.0] - 2026-12-24
 
 ### Added
@@ -563,7 +571,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.0...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.1...HEAD
+[8.6.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.0...v8.6.1
 [8.6.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.4...v8.6.0
 [8.5.4]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.3...v8.5.4
 [8.5.3]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.2...v8.5.3

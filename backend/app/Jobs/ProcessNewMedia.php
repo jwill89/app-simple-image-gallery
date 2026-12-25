@@ -9,6 +9,7 @@ use App\Services\Media\MediaIngest;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\Backoff;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -19,10 +20,13 @@ use Illuminate\Support\Facades\Log;
  * the gallery already is deleted instead. Queued once per file name, so an
  * ingest run before the last one's jobs are done doesn't queue it twice.
  *
- * ffmpeg can take minutes over a long video's thumbnail, hence the timeout
- * (queue.connections.database.retry_after allows for it).
+ * ffmpeg can take minutes over a long video's thumbnail, hence the timeout, which
+ * leaves the media reader its whole time limit after a wait for it
+ * (queue.connections.database.retry_after allows for it). The tries are spread
+ * out so that one outlasts a reader that is busy or down for a while.
  */
-#[Timeout(300)]
+#[Backoff([60, 600])]
+#[Timeout(420)]
 final class ProcessNewMedia implements ShouldBeUnique, ShouldQueue
 {
     use Queueable;

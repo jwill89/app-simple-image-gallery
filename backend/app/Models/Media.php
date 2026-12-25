@@ -153,6 +153,21 @@ class Media extends Model
     }
 
     /**
+     * Store its thumbnails, the files' contents in thumbnailPaths()' order. An
+     * empty one, which couldn't be made, leaves the thumbnail it has.
+     *
+     * @param list<string> $thumbnails
+     */
+    public function saveThumbnails(array $thumbnails): void
+    {
+        foreach (array_filter($thumbnails, static fn(string $thumbnail): bool => $thumbnail !== '') as $index => $thumbnail) {
+            $path = $this->thumbnailPaths()[$index];
+            File::ensureDirectoryExists(dirname($path));
+            File::put($path, $thumbnail);
+        }
+    }
+
+    /**
      * Newest first, as every listing is: by ingest time, then id.
      *
      * @param Builder<self> $query

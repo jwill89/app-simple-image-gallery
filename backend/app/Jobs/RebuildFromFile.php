@@ -5,17 +5,15 @@ declare(strict_types=1);
 namespace App\Jobs;
 
 use App\Models\Media;
-use App\Services\Fingerprinter;
 use App\Services\Media\MediaDerivative;
-use App\Services\Media\MediaMetadata;
-use App\Services\Media\Thumbnailer;
+use App\Services\Media\MediaReader;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Queue\Attributes\Backoff;
 use Illuminate\Queue\Attributes\DeleteWhenMissingModels;
 use Illuminate\Queue\Attributes\Timeout;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
-use Throwable;
 
 /**
  * Rebuilds a media item's thumbnails, fingerprint or metadata from its file in
@@ -25,46 +23,47 @@ use Throwable;
  * the image out of the duplicate scan. An item deleted before its turn is
  * dropped.
  *
- * ffmpeg can take minutes over a long video's thumbnail, hence the timeout
- * (queue.connections.database.retry_after allows for it).
+ * ffmpeg can take minutes over a long video's thumbnail, hence the timeout, which
+ * leaves the media reader its whole time limit after a wait for it
+ * (queue.connections.database.retry_after allows for it). The tries are spread
+ * out so that one outlasts a reader that is busy or down for a while.
  */
+#[Backoff([60, 600])]
 #[DeleteWhenMissingModels]
-#[Timeout(300)]
+#[Timeout(420)]
 final class RebuildFromFile implements ShouldQueue
 {
     use Queueable;
 
     public function __construct(public readonly Media $media, public readonly MediaDerivative $derivative) {}
 
-    public function handle(Thumbnailer $thumbnailer, Fingerprinter $fingerprinter, MediaMetadata $metadata): void
+    public function handle(MediaReader $reader): void
     {
         $path = $this->media->fullPath();
-        $exists = File::isFile($path);
-        if (!$exists && $this->derivative !== MediaDerivative::Fingerprints) {
-            Log::warning('Rebuild skipped an item whose file is missing', ['media_id' => $this->media->media_id, 'rebuild' => $this->derivative->value]);
+        if (!File::isFile($path)) {
+            if ($this->derivative === MediaDerivative::Fingerprints) {
+                $this->media->update(['bits_fingerprint' => '']);
+            } else {
+                Log::warning('Rebuild skipped an item whose file is missing', ['media_id' => $this->media->media_id, 'rebuild' => $this->derivative->value]);
+            }
 
             return;
         }
 
-        if ($this->derivative === MediaDerivative::Thumbnails) {
-            $thumbnailer->create($this->media, $path);
-
-            return;
-        }
-
-        $this->media->update($this->derivative === MediaDerivative::Fingerprints
-            ? ['bits_fingerprint' => $exists ? $this->fingerprint($fingerprinter, $path) : '']
-            : $metadata->read($path, $this->media->media_type));
-    }
-
-    private function fingerprint(Fingerprinter $fingerprinter, string $path): string
-    {
-        try {
-            return $fingerprinter->fingerprint($path);
-        } catch (Throwable $e) {
-            Log::warning('Fingerprint could not be computed, so it was cleared', ['media_id' => $this->media->media_id, 'error' => $e->getMessage()]);
-
-            return '';
+        $reading = $reader->read($path, $this->media->media_type, $this->derivative);
+        switch ($this->derivative) {
+            case MediaDerivative::Thumbnails:
+                $this->media->saveThumbnails($reading->thumbnails);
+                break;
+            case MediaDerivative::Fingerprints:
+                if ($reading->fingerprint === null) {
+                    Log::warning('Fingerprint could not be computed, so it was cleared', ['media_id' => $this->media->media_id, 'error' => $reading->problem]);
+                }
+                $this->media->update(['bits_fingerprint' => (string) $reading->fingerprint]);
+                break;
+            case MediaDerivative::Metadata:
+                $this->media->update([...$reading->metadata, 'file_size' => (int) @filesize($path)]);
+                break;
         }
     }
 }

@@ -4,7 +4,8 @@
 # the worker on the new code.
 #
 # The worker runs as the site's account, as its PHP-FPM pool and scheduler do: they write
-# the same database, media, cache and logs.
+# the same database, media, cache and logs. It opens no media file itself: ffmpeg and GD run
+# in the media reader (gallery-media@.service), under an account of its own.
 
 [Unit]
 Description=Gallery queue worker
@@ -19,13 +20,13 @@ ExecStart=/usr/bin/php artisan queue:work --tries=3 --max-time=3600
 # with status 0, which only Restart=always starts again.
 Restart=always
 RestartSec=5
-# Background work, ffmpeg included, yields to the site's requests.
+# Background work yields to the site's requests.
 Nice=19
 CPUSchedulingPolicy=idle
 IOSchedulingClass=idle
-# Twice the heaviest job's peak, 509 MB, decoding a 60-megapixel original for its
-# fingerprint and thumbnails. Past it the kernel stops the worker, not the site.
-MemoryMax=976M
+# Twice the worker's peak, 142 MB, handing the media reader files of up to 100 MB. Past it
+# the kernel stops the worker, not the site.
+MemoryMax=288M
 
 # The standard hardening for a service unit. The worker writes the app's storage/
 # (cache and logs), the database's folder (SQLite's -wal and -shm beside it) and the

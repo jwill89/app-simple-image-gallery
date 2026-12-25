@@ -46,7 +46,7 @@ searches, and admin-gated uploads.
   extensions. `composer install` refuses to run without them.
 - `ffmpeg` and `ffprobe` on the system `PATH` (thumbnails and video metadata).
 - Apache with `mod_rewrite`, serving the app's `public/` folder.
-- A queue worker and a cron entry for the scheduler (see [Background work](#background-work)).
+- A queue worker, the media reader's service and a cron entry for the scheduler (see [Background work](#background-work)).
 - [Composer](https://getcomposer.org/) and [Node.js](https://nodejs.org/) **26+** (for building
   the frontend).
 
@@ -133,14 +133,15 @@ searches, and admin-gated uploads.
   php artisan queue:work --tries=3 --max-time=3600
   ```
 
+- **Media reader** — with `APP_ENV=production`, uploads, ingests and rebuilds have each file read by a service of its own, so a file made to attack ffmpeg or GD can't reach the site's settings or data. It needs systemd: fill in the accounts and the path in `deploy/gallery-media.socket` and `deploy/gallery-media@.service`, install both in `/etc/systemd/system/`, enable the socket, and run `php artisan gallery:check-reader`. Without it, nothing can be uploaded or ingested. Elsewhere the app reads the files itself.
+
 - **Scheduler** — the nightly ingest. Add a cron entry for the same user:
 
   ```cron
   * * * * * cd /path/to/backend && php artisan schedule:run >> /dev/null 2>&1
   ```
 
-  The repository's own deploy installs both from `deploy/` (`gallery-queue.service` and
-  `gallery-scheduler.cron`), as it does the Apache vhost.
+  The repository's own deploy installs all of these from `deploy/`, as it does the Apache vhost.
 
 ## Development
 
@@ -216,6 +217,7 @@ php artisan gallery:dupes                  # scan for duplicates → dupes/dupes
 php artisan gallery:dupes --tune --max-distance=8 --max-region-diff=off  # calibrate the scan
 php artisan gallery:regenerate thumbnails  # or fingerprints, or metadata: rebuild from the files
 php artisan gallery:locations              # list the photos whose files hold location data; changes nothing
+php artisan gallery:check-reader           # does the media reader answer, and do its tools work?
 ```
 
 The ingest, the imports and the rebuilds are queued, and the queue worker does them.

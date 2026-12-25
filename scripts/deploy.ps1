@@ -28,19 +28,20 @@
       2. Stage and pack the payload, code only, as one archive:
            from backend/  -> app/, bootstrap/ (not its cache), config/, database/
                              (not a local database), public/, routes/, artisan,
-                             composer.json, composer.lock, openapi.json
+                             media-reader, composer.json, composer.lock, openapi.json
            from frontend/ -> dist/* into public/, except index.html, which goes to
                              resources/spa/index.html, where the SPA shell reads it;
                              package.json, whose version the app reports
-           from deploy/   -> the vhost, the PHP-FPM pool, the queue worker's unit and the
-                             scheduler's cron file, filled in with this machine's
-                             settings (Expand-DeployTemplate)
+           from deploy/   -> the vhost, the PHP-FPM pool, the queue worker's unit, the
+                             media reader's two and the scheduler's cron file, filled in
+                             with this machine's settings (Expand-DeployTemplate)
          Never .env, storage/, vendor/ or bootstrap/cache/.
       3. Upload the archive.
       4. On the host, in one remote run, once the archive's SHA-256 and file count check:
            - check that the site's account is there, with a group of its own, that it can
-             read .env and owns each folder the site writes, and that Apache can open the
-             media, or stop with the live code untouched,
+             read .env and owns each folder the site writes, that Apache can open the
+             media, and that the media reader's account is there and can't open .env, or
+             stop with the live code untouched,
            - build the new code whole in .deploy-next: unpacked, vendor/ copied from
              the live code (if it is root's throughout), composer install --no-dev
                                                           (skip with -SkipComposer),
@@ -61,21 +62,22 @@
              first because the new code needs its tables to serve a request;
              package:discover, optimize, after which bootstrap/cache is root's again.
              Neither storage/ nor the .env file is touched,
-           - install the PHP-FPM pool, the scheduler's cron file and the worker's unit
-             where they differ from the live ones; the pool must answer, and the worker
-             start on the new code and stay active (Install-HostConfig),
+           - install the PHP-FPM pool, the scheduler's cron file, the worker's unit and
+             the media reader's where they differ from the live ones; the pool must answer,
+             and the worker start on the new code and stay active (Install-HostConfig),
            - reload Apache if the vhost changed.
          If a step fails before the swap, the live code was never touched; after it,
-         the previous code, vhost, pool, unit and cron file are put back and the worker
+         the previous code, vhost, pool, units and cron file are put back and the worker
          restarted on the previous code automatically. The database is NOT rolled back
          automatically: the failure trap fires on any non-zero exit, including after a
          migration has already succeeded, so reverting data could discard media uploaded
          during the deploy. A failed migration prints the snapshot path and the exact
          restore command.
-      5. Check the site from here, through Cloudflare: the API answers, and / names this
-         build's entry script. If either fails, the previous code, vhost, pool, unit and
+      5. Have the media reader read a sample on the host (artisan gallery:check-reader), then
+         check the site from here, through Cloudflare: the API answers, and / names this
+         build's entry script. If any of them fails, the previous code, vhost, pool, units and
          cron file go back (the database stays as it is), unless -NoBackup left nothing to go
-         back to. Once both pass, the host records the release.
+         back to. Once all pass, the host records the release.
       6. Check the daily backup (Install-BackupTimer): a systemd timer that runs as
          the site's account at 10:00 UTC and copies the database with VACUUM INTO to
          db/backups/gallery-YYYY-MM-DD.db.gz, integrity-checked and compressed, keeping
@@ -100,7 +102,7 @@
     secrets); this script refuses to run without it.
 
     The server files are installed by this script and nowhere else: a change to the
-    vhost, the pool, the unit or the cron file is made in deploy/ and ships with the next deploy.
+    vhost, the pool, a unit or the cron file is made in deploy/ and ships with the next deploy.
 
     Uses PuTTY's plink (0.85 or later) so the DigitalOcean .ppk key works directly.
     It runs in batch mode, so a passphrase-protected .ppk must be loaded into
@@ -127,7 +129,7 @@
 .PARAMETER SiteUrl
     The site's address as visitors reach it, which the smoke check fetches. Resolved from -SiteUrl, then $env:DEPLOY_SITE_URL, then $DeploySiteUrl; https://<ServerName> if none is set.
 .PARAMETER ServiceUser
-    The account the site runs as on the host, with a group of its own. Resolved from -ServiceUser, then $env:DEPLOY_SERVICE_USER, then $DeployServiceUser.
+    The account the site runs as on the host, with a group of its own. Resolved from -ServiceUser, then $env:DEPLOY_SERVICE_USER, then $DeployServiceUser. The media reader's account is this name with -media after it.
 .PARAMETER HealthUrl
     The API address the smoke check fetches besides the site. Default: <SiteUrl>/api/media/count.
 .PARAMETER SkipBuild
@@ -140,7 +142,7 @@
 .PARAMETER SkipMigrate
     Don't run database migrations on the host.
 .PARAMETER NoBackup
-    Don't keep the previous code, vhost, pool, unit and cron file once the deploy succeeds (they are still put back on a failure), or snapshot the database. The daily backup is unaffected.
+    Don't keep the previous code, vhost, pool, units and cron file once the deploy succeeds (they are still put back on a failure), or snapshot the database. The daily backup is unaffected.
 .PARAMETER PullDb
     Deploy nothing: fetch a copy of the live database, its secrets cleared on the host first,
     into live-copies/<this folder's name> in this user's temp folder, replacing the one before
@@ -201,7 +203,9 @@ $siteUrl = if ($settings.SiteUrl) { $settings.SiteUrl.TrimEnd('/') } else { "htt
 if (-not $HealthUrl) { $HealthUrl = "$siteUrl/api/media/count" }
 # These go into the server files and the host's shell as they are.
 if ($webRoot -notmatch '^/[A-Za-z0-9._/-]+$') { throw "WebRoot '$webRoot' must be an absolute path of letters, digits, . _ - and /." }
-if ($serviceUser -notmatch '^[a-z_][a-z0-9_-]{0,31}$') { throw "ServiceUser '$serviceUser' must be an account name: lower-case letters, digits, _ and -." }
+if ($serviceUser -notmatch '^[a-z_][a-z0-9_-]{0,25}$') { throw "ServiceUser '$serviceUser' must be an account name of at most 26 characters: lower-case letters, digits, _ and -." }
+# The media reader's account, which opens the media files and can open nothing else of the site's.
+$readerUser = "$serviceUser-media"
 
 $repoRoot = Split-Path $PSScriptRoot -Parent
 # What the host records as running, for the next deploy to compare with.
@@ -234,14 +238,14 @@ if ($PullDb) {
 # host builds beside it. The new set is built whole and swapped in by renames, so the
 # site runs either the old code or the new: never a half-replaced folder, which would
 # fail every request while composer install, the migration and optimize ran.
-$fromBackend = 'app', 'bootstrap', 'config', 'database', 'public', 'routes', 'artisan', 'composer.json', 'composer.lock', 'openapi.json'
+$fromBackend = 'app', 'bootstrap', 'config', 'database', 'public', 'routes', 'artisan', 'media-reader', 'composer.json', 'composer.lock', 'openapi.json'
 $shipped = @($fromBackend) + 'resources', 'package.json'
 $code = @($shipped) + 'vendor'
 
 # The server files: templates in deploy/, filled in for this host and packed in the
 # archive's deploy/ folder. The module installs each where it differs from the live one.
 $vhostFile = 'apache-vhost.conf'
-$unitFile = 'gallery-queue.service'
+$unitFiles = 'gallery-queue.service', 'gallery-media.socket', 'gallery-media@.service'
 $cronFile = 'gallery-scheduler.cron'
 $poolFile = 'php-fpm.conf'
 $hostValues = @{
@@ -250,6 +254,7 @@ $hostValues = @{
     WEB_ROOT     = $webRoot
     CERT_NAME    = $settings.CertName
     SERVICE_USER = $serviceUser
+    READER_USER  = $readerUser
 }
 $worker = 'gallery-queue'
 # What starts the worker on the code in place after a rollback: systemd's start limit is
@@ -272,9 +277,10 @@ Write-Host "Deploying Gallery $version -> $($settings.VpsUser)@$($settings.VpsHo
 # 3. The host's steps. They run from WebRoot, with $stage (.deploy-next), $backup
 # (.deploy-backup) and $bundle (the unpacked upload) set by the module.
 
-# Before anything changes: the site's account, what it must write and read, and the media
-# Apache serves. The storage folders a first deploy lacks are made here.
-$checks = Format-RemoteScript -Value @{ SERVICE_USER = $serviceUser } -Template @'
+# Before anything changes: the site's account, what it must write and read, the media Apache
+# serves, and the media reader's account, which must be shut out of the site. The storage
+# folders a first deploy lacks are made here.
+$checks = Format-RemoteScript -Value @{ SERVICE_USER = $serviceUser; READER_USER = $readerUser } -Template @'
 if [ ! -f .env ]; then echo "$root/.env is missing. Create it from .env.example before the first deploy (docs/ops.md, Host setup)." >&2; exit 2; fi
 service_user='__SERVICE_USER__'
 if ! id -u "$service_user" >/dev/null 2>&1; then
@@ -316,6 +322,21 @@ if ! runuser -u www-data -- ls media/thumbs >/dev/null 2>&1; then
   echo "Apache (www-data) cannot open $root/media/thumbs, which it serves (docs/ops.md, Host setup); nothing was changed." >&2
   exit 3
 fi
+reader_user='__READER_USER__'
+if ! id -u "$reader_user" >/dev/null 2>&1; then
+  echo "The media reader's account $reader_user does not exist on the host. Create it first (docs/ops.md, Host setup); nothing was changed." >&2
+  exit 3
+fi
+if [ "$(id -Gn "$reader_user")" != "$reader_user" ]; then
+  echo "The media reader's account $reader_user must be in a group of its own and no other, not $(id -Gn "$reader_user") (docs/ops.md, Host setup); nothing was changed." >&2
+  exit 3
+fi
+for f in .env "$db_file"; do
+  if runuser -u "$reader_user" -- head -c 1 "$f" >/dev/null 2>&1; then
+    echo "The media reader's account $reader_user can read $f, which is the site's own (docs/ops.md, Host setup); nothing was changed." >&2
+    exit 3
+  fi
+done
 '@
 
 if ($SkipComposer) {
@@ -393,11 +414,12 @@ __SNAPSHOT__
 
 # After the swap: the worker stops, so no job runs on old code against the new schema;
 # the migration runs first, then the rest of artisan, all as the site's account so nothing in
-# storage/ is left to root; then the PHP-FPM pool, the cron file and the worker's unit go in
-# where they differ and the worker starts on the new code (Install-HostConfig, which puts the
-# files back and fails the deploy if the pool doesn't answer or the worker doesn't stay up).
+# storage/ is left to root; then the PHP-FPM pool, the cron file and the units go in where
+# they differ and the worker starts on the new code (Install-HostConfig, which puts the files
+# back and fails the deploy if the pool doesn't answer or the worker doesn't stay up). The
+# media reader needs no restart: each of its runs starts on the code in place.
 $hostConfig = Install-HostConfig -AsStep -Name 'gallery' -PhpPool "deploy/$poolFile" -PhpVersion '8.6' `
-    -CronFile "deploy/$cronFile" -CronName 'gallery-scheduler' -Unit "deploy/$unitFile" -Service $worker -NoBackup:$NoBackup
+    -CronFile "deploy/$cronFile" -CronName 'gallery-scheduler' -Unit ($unitFiles | ForEach-Object { "deploy/$_" }) -Service $worker -NoBackup:$NoBackup
 $afterSwap = Format-RemoteScript -Value @{ WORKER = $worker; SERVICE_USER = $serviceUser; MIGRATE = $migrate; HOST_CONFIG = $hostConfig } -Template @'
 artisan() { runuser -u '__SERVICE_USER__' -- php artisan "$@"; }
 echo '==> stopping the queue worker'
@@ -417,7 +439,7 @@ chmod -R u=rwX,g=rX,o= bootstrap/cache
 if ! artisan config:show session.driver 2>/dev/null | tr -d '\r' | grep -Eq '[. ]database[[:space:]]*$'; then
   echo 'WARNING: sessions are not in the database. Set SESSION_DRIVER=database in .env, then deploy again with -Force, which caches the config.' >&2
 fi
-echo '==> server files: PHP-FPM pool, scheduler cron, queue worker'
+echo '==> server files: PHP-FPM pool, scheduler cron, queue worker, media reader'
 __HOST_CONFIG__
 '@
 
@@ -483,7 +505,7 @@ try {
 
         # The server files, filled in for this host; a placeholder left unfilled stops
         # the deploy here.
-        foreach ($file in $vhostFile, $unitFile, $cronFile, $poolFile) {
+        foreach ($file in @($vhostFile, $cronFile, $poolFile) + $unitFiles) {
             $null = Expand-DeployTemplate -Path (Join-Path $build "deploy/$file") -Value $hostValues -Destination (Join-Path $stage "deploy/$file")
         }
 
@@ -497,24 +519,41 @@ try {
     $upload = Invoke-Upload -Path $archive.Path -Destination 'gallery-deploy.tgz' -Activity 'Uploading the Gallery' -FileCount $archive.FileCount
     if (-not $upload.Ok) { throw "Upload failed; the live site is untouched.`n$($upload.Err)" }
 
-    Write-Step 'Running the deploy on the host (checks -> code -> composer -> snapshot -> vhost -> swap -> migrate -> optimize -> pool, cron and worker)...'
+    Write-Step 'Running the deploy on the host (checks -> code -> composer -> snapshot -> vhost -> swap -> migrate -> optimize -> pool, cron, worker and media reader)...'
     Switch-RemoteItemSet -Archive 'gallery-deploy.tgz' -Sha256 $archive.Sha256 -ExpectedFileCount $archive.FileCount `
         -Root $webRoot -Item $code -Prepare $prepare -AfterSwap $afterSwap -OnRestore $restartWorker `
         -Vhost "deploy/$vhostFile" -ServerName $serverName -NoBackup:$NoBackup
+
+    # The previous code and vhost go back, then the pool, units and cron file, and the worker
+    # restarts on the previous code; the database stays as it is, as above.
+    $rollback = {
+        Invoke-RemoteStep -FailureMessage 'Putting the previous release back failed on the host' -Script @(
+            Restore-RemoteItemSet -AsScript -Root $webRoot -Item $code -ServerName $serverName
+            Restore-HostConfig -AsScript -Name 'gallery' -Service $worker
+        )
+    }
+
+    # The media reader has to open a file under its hardening, or no upload would be read. Its
+    # socket is started first, in case someone stopped it: a unit that didn't change isn't.
+    Write-Step 'Checking the media reader...'
+    try {
+        $null = Invoke-Remote (Format-RemoteScript -Value @{ ROOT = $webRoot; SERVICE_USER = $serviceUser } -Template @'
+systemctl start gallery-media.socket
+cd '__ROOT__' && runuser -u '__SERVICE_USER__' -- php artisan gallery:check-reader
+'@)
+    } catch {
+        $reason = "The media reader failed its check: $($_.Exception.Message)"
+        if ($NoBackup) { throw "$reason The new release stays live, since -NoBackup kept nothing to go back to." }
+        & $rollback
+        throw "$reason The previous release was put back."
+    }
 
     Write-Step "Checking $siteUrl..."
     if ($NoBackup) {
         # Nothing was kept to go back to.
         Invoke-SmokeCheck -Url $HealthUrl -SiteUrl $siteUrl -EntryScript $entry -Attempts 3 -DelaySeconds 2 -NoRollback
     } else {
-        # The previous code and vhost go back, then the pool, unit and cron file, and the worker
-        # restarts on the previous code; the database stays as it is, as above.
-        Invoke-SmokeCheck -Url $HealthUrl -SiteUrl $siteUrl -EntryScript $entry -Attempts 3 -DelaySeconds 2 -Rollback {
-            Invoke-RemoteStep -FailureMessage 'Putting the previous release back failed on the host' -Script @(
-                Restore-RemoteItemSet -AsScript -Root $webRoot -Item $code -ServerName $serverName
-                Restore-HostConfig -AsScript -Name 'gallery' -Service $worker
-            )
-        }
+        Invoke-SmokeCheck -Url $HealthUrl -SiteUrl $siteUrl -EntryScript $entry -Attempts 3 -DelaySeconds 2 -Rollback $rollback
     }
     # Only a deploy that stayed is recorded; a preview's stamp makes the next release go out.
     Set-DeployedRelease -Name $record -Release $version

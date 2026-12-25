@@ -42,7 +42,7 @@ SaaS. Key features:
 | --- | --- |
 | Backend | PHP **8.6**, **Laravel 13**: Eloquent, Form Requests, API Resources, the session guard, the database queue, the scheduler; `laravel/passkeys` (WebAuthn) |
 | Database | **SQLite** (one file, WAL mode); Laravel migrations in `backend/database/migrations/` |
-| Image/video tooling | `ffmpeg`/`ffprobe` through Laravel's `Process`, PHP GD, `intervention/imagehash` (perceptual hash, always on GD) |
+| Image/video tooling | `ffmpeg`/`ffprobe` through Laravel's `Process`, PHP GD, `intervention/imagehash` (perceptual hash, always on GD); in production all of it in the media reader, a process apart from the site (§3, Deploy) |
 | HTTP client | Laravel's `Http` for Danbooru, faked in tests |
 | API docs | swagger-php 7 attributes → committed `backend/openapi.json`, served at `/api/openapi.json` and drawn at `/api/docs` by Swagger UI (`swagger-ui-dist`, from the build) |
 | Frontend | **Vue 3** (`<script setup>` + Composition API), TypeScript, [Pinia](https://pinia.vuejs.org/), Vue Router, `@simplewebauthn/browser` (passkeys) |
@@ -74,10 +74,12 @@ SaaS. Key features:
 │   │   ├── Services/
 │   │   │   ├── Danbooru/              # DanbooruTagger (MD5 → IQDB, import rules), DanbooruFailure
 │   │   │   ├── Duplicates/            # DuplicateScanner (LSH → Hamming → RegionDifference), ScanSettings
-│   │   │   ├── Media/                 # MediaIngest, MediaMetadata, Thumbnailer (ffmpeg), LocationData (which photos hold a GPS position)
+│   │   │   ├── Media/                 # MediaIngest; MediaReader (what reads a file: LocalMediaReader here in the process,
+│   │   │   │                          #   SocketMediaReader through the service, MediaReaderServer its other end);
+│   │   │   │                          #   MediaMetadata, Thumbnailer (ffmpeg), LocationData (which photos hold a GPS position)
 │   │   │   └── Fingerprinter.php      # The perceptual hash (pHash on GD)
 │   │   ├── Jobs/                      # ProcessNewMedia, ImportDanbooruTags, RebuildFromFile
-│   │   ├── Console/Commands/          # gallery:ingest, gallery:import-tags, gallery:regenerate, gallery:dupes, …
+│   │   ├── Console/Commands/          # gallery:ingest, gallery:import-tags, gallery:regenerate, gallery:dupes, gallery:check-reader, …
 │   │   ├── Support/                   # ResponseCache + CacheGroup (cached reads), Login (signing a session in and out),
 │   │   │                              #   HashedSessionHandler (sessions stored under the hash of their id),
 │   │   │                              #   ClientAddress (what a limit counts a visitor by), Viewer (who reads a
@@ -108,6 +110,7 @@ SaaS. Key features:
 │   │   ├── Support/             # The contract replay (Contract/), fixture seeder, OpenAPI builder, test images
 │   │   └── Fixtures/            # Frozen contract recordings (contract/), contract.sql, schema.sql (what the
 │   │                            #   migrations build), slim-schema.sql (the live database before them), files
+│   ├── media-reader             # The media reader's program: one file in, its reading out, without booting Laravel (§3, Deploy)
 │   ├── bin/openapi.php          # `composer docs`: writes openapi.json
 │   ├── bin/schema.php           # writes tests/Fixtures/schema.sql from a freshly migrated database
 │   ├── openapi.json             # Generated, committed; CI fails if it is stale
@@ -161,7 +164,8 @@ SaaS. Key features:
 ├── .markdownlint-cli2.jsonc   # markdownlint: the shared config, plus what it skips
 ├── README.md · CLAUDE.md · CONTRIBUTING.md · CHANGELOG.md · LICENSE
 ├── deploy/                    # The server files every deploy installs where they differ: the Apache vhost (one file),
-│                              #   the queue worker's unit and the scheduler's cron file, with __PLACEHOLDERS__ for host values
+│                              #   the PHP-FPM pool, the queue worker's unit, the media reader's two and the scheduler's cron
+│                              #   file, with __PLACEHOLDERS__ for host values
 ├── docs/ops.md                # The live site's runbook: host setup, backups and restores, checks, upgrades, rollback, logs
 ├── docs/decisions.md          # Dated decisions, the accessibility exceptions among them
 ├── docs/laravel-migration.md  # How the backend moved from Slim to Laravel: phases, contract changes, deployment
@@ -184,7 +188,8 @@ SaaS. Key features:
   404, §5), call models and services, and return a Resource or `JsonResponse` with the right
   status. A failure is `throw new ApiException('PascalCaseCode', status, 'message')`.
 - **Services** hold the work that isn't one model's: Danbooru, the duplicate scan, ingesting a
-  file (fingerprint, metadata, thumbnails).
+  file (fingerprint, metadata, thumbnails). Whatever opens a media file with ffmpeg or GD goes
+  through `MediaReader`, never straight to the tool.
 - **Resources** are the response shapes, unwrapped (no `{ data: … }`).
 - **Jobs** take anything slow or per-file, on the database queue.
 
@@ -267,6 +272,7 @@ php artisan gallery:regenerate thumbnails    # or fingerprints, or metadata: que
 php artisan gallery:dupes                    # scan for duplicates → dupes/dupes-YYYY-MM-DD.json
 php artisan gallery:dupes --tune --max-distance=8 --max-region-diff=off  # calibrate (see §9)
 php artisan gallery:locations                # list the photos whose files hold a GPS position (§13), never the position; read-only
+php artisan gallery:check-reader             # have the media reader read a sample: does it answer, and do its tools work? The deploy runs it
 ```
 
 - **The queue** is the `database` driver. On the droplet the systemd unit `gallery-queue`
@@ -297,22 +303,32 @@ It ships only a release: the newest tag CI made for `frontend/package.json`'s ve
 
 `scripts/deploy.ps1` is built on shared-tooling's SharedDeploy module (`shared/deploy/pwsh`; PuTTY plink). Its settings come from the untracked `scripts/deploy.config.ps1`, whose example names them: the SSH host, user and key, `WebRoot` (the app's folder), `CertName`, `ServerAdmin` and `ServiceUser` (the account the site runs as), with `ServerName` and `SiteUrl` defaulting to `gallery.mathdad.me` and `https://gallery.mathdad.me`. It ships **code, the release's `package.json`, and the server files in `deploy/`**, filled with those settings by `Expand-DeployTemplate`, as one archive whose SHA-256 and file count the host checks before anything changes. It never ships `.env`, `storage/`, `vendor/`, the data or the backups. On the host it:
 
-1. checks first, changing nothing if one fails: `.env` is there, the site's account exists with a group of its own and can read it, the database and the media folder sit where the worker's unit lets it write, the account owns the database and the folders the site writes, and Apache can open the media;
+1. checks first, changing nothing if one fails: `.env` is there, the site's account exists with a group of its own and can read it, the media reader's (`<ServiceUser>-media`) exists in no other group and can read neither it nor the database, the database and the media folder sit where the worker's unit lets it write, the account owns the database and the folders the site writes, and Apache can open the media;
 2. builds the new code whole in `.deploy-next/`: unpacked, `vendor/` copied from the live code (only if it is root's throughout), `composer install --no-dev --no-plugins --no-scripts` (it runs as root, so nothing in `vendor/` may run), the `public/media` link made, all of it owned by root;
 3. snapshots the database (shared-tooling's `Backup-RemoteDatabase`, into `db/.backups/`, keeping five) and installs the vhost (`Switch-RemoteItemSet -Vhost -ServerName`); a vhost Apache refuses, on a copy of its config or at `configtest`, stops the deploy here, with the live code untouched;
 4. swaps the code in by renaming each top-level entry, moving the previous code to `.deploy-backup/`, which goes back in place automatically if a later step fails;
 5. stops the worker, then runs as the site's account `php artisan migrate --force` (first, since the new code needs its tables before it can serve a request), `package:discover` and `optimize --except=views`; `bootstrap/cache` is the account's only while they run, then root's again, readable by the account alone, since the cached config holds `.env`'s secrets and the app runs what is in it;
-6. installs the PHP-FPM pool, the worker's unit and the scheduler's cron file where they differ (`Install-HostConfig`, keeping the previous copies in `/var/lib/shared-deploy/gallery`), restarts the worker on the new code and requires it to stay up; if it doesn't, the files and the code go back and the worker restarts on the previous code. Apache reloads if the vhost changed.
+6. installs the PHP-FPM pool, the worker's unit, the media reader's and the scheduler's cron file where they differ (`Install-HostConfig`, keeping the previous copies in `/var/lib/shared-deploy/gallery`), restarts the worker on the new code and requires it to stay up; if it doesn't, the files and the code go back and the worker restarts on the previous code. Apache reloads if the vhost changed.
 
-Then, from your machine through Cloudflare, it checks `/api/media/count` and that `/` names this build's entry script (`Invoke-SmokeCheck -EntryScript`). If either fails, the previous code, vhost, pool, unit and cron file go back (`Restore-RemoteItemSet`, `Restore-HostConfig`; the database stays as it is), unless `-NoBackup` left nothing to go back to. Once they pass, it keeps the daily database backup installed (`Install-BackupTimer`, 3 days). What each backup holds, where it is and how it comes back is in [docs/ops.md](docs/ops.md).
+Then it has the media reader read a sample on the host (`gallery:check-reader`), and from your machine, through Cloudflare, checks `/api/media/count` and that `/` names this build's entry script (`Invoke-SmokeCheck -EntryScript`). If any of them fails, the previous code, vhost, pool, units and cron file go back (`Restore-RemoteItemSet`, `Restore-HostConfig`; the database stays as it is), unless `-NoBackup` left nothing to go back to. Once they pass, it keeps the daily database backup installed (`Install-BackupTimer`, 3 days). What each backup holds, where it is and how it comes back is in [docs/ops.md](docs/ops.md).
 
 **The live data stays on the host.** Development runs on made-up data (Database, above), and a deploy fetches neither the database nor the media. For a problem nothing else shows, `task db:pull` (`deploy.ps1 -PullDb`, which deploys nothing) fetches a copy of the database whose secrets `scripts/blank-live-copy.sql` cleared on the host first, into the temp folder and never the repo, and `task db:clean` deletes it; ops.md (Looking into a live problem) says how to run the gallery on it. A column that could sign someone in or be used against another service is cleared in that file: `BlankLiveCopyTest` fails when a new one whose name says so is neither cleared nor on its short list of reasons.
 
-**The server files** are `deploy/apache-vhost.conf`, `php-fpm.conf` (the site's PHP-FPM pool), `gallery-queue.service` and `gallery-scheduler.cron` (`/etc/cron.d/gallery-scheduler`). Their host values are placeholders (`__WEB_ROOT__`, `__SERVICE_USER__`, `__CERT_NAME__`, …), so nothing about the host's layout is in the repo. The vhost is one file for the site, `sites-available/<ServerName>.conf`, holding the port-80 redirect and the https site, with HSTS and the visitor's address taken from Cloudflare by `mod_remoteip`. SharedDeploy disables every other enabled site serving the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config, and puts everything back on a rollback. Nobody edits any of them on the host: a change goes into the template and ships with the next deploy ([docs/ops.md](docs/ops.md), The server files).
+**The server files** are `deploy/apache-vhost.conf`, `php-fpm.conf` (the site's PHP-FPM pool), `gallery-queue.service`, `gallery-media.socket` and `gallery-media@.service` (the media reader) and `gallery-scheduler.cron` (`/etc/cron.d/gallery-scheduler`). Their host values are placeholders (`__WEB_ROOT__`, `__SERVICE_USER__`, `__READER_USER__`, `__CERT_NAME__`, …), so nothing about the host's layout is in the repo. The vhost is one file for the site, `sites-available/<ServerName>.conf`, holding the port-80 redirect and the https site, with HSTS and the visitor's address taken from Cloudflare by `mod_remoteip`. SharedDeploy disables every other enabled site serving the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config, and puts everything back on a rollback. Nobody edits any of them on the host: a change goes into the template and ships with the next deploy ([docs/ops.md](docs/ops.md), The server files).
 
 **The site's account.** The PHP-FPM pool, the queue worker, the scheduler and the daily backup run as one locked account no other site uses (`ServiceUser`). The vhost reads no `.htaccess` in `public/media`, which the site writes: one there could send a request to another site's pool. The account owns `storage/`, `db/`, `media/` and `dupes/`; everything a deploy ships is root's, so a hole in the app can't change the app. `media/` is setgid with www-data's group, since Apache serves it; the rest is closed to every other account. docs/ops.md's Host setup has the commands.
 
-**The queue worker** runs at idle CPU and I/O priority, with the shared hardening block, `ReadWritePaths` of `storage/`, `db/` and `media/`, `UMask=0027` (only Apache reads what it writes, through the media folder's group; the cache and the logs set their own modes), and `MemoryMax=976M`, twice its heaviest measured job (docs/ops.md, Host setup). A video's thumbnail scales the frames before ffmpeg's `thumbnail` filter picks one, since the filter holds 100 of them: at full size a 4K video took 1.2 GB.
+**The queue worker** runs at idle CPU and I/O priority, with the shared hardening block, `ReadWritePaths` of `storage/`, `db/` and `media/`, `UMask=0027` (only Apache reads what it writes, through the media folder's group; the cache and the logs set their own modes), and `MemoryMax=288M`, twice its measured peak (docs/ops.md, Host setup).
+
+**The media reader** is where ffmpeg, ffprobe and GD open a media file, for an upload, the ingest and the rebuilds alike, so a file made to take over one of them finds nothing to take. The app sends the file to a socket (`gallery-media.socket`, which only the site's account may open), and systemd starts a run of `php media-reader` for it (`gallery-media@.service`): an account of its own, no network, none of the site's folders, no sight of another run, 330 seconds and `MemoryMax=976M`. The run answers with the fingerprint, the dimensions, the duration and the two thumbnails, and ends. The messages are described in `MediaReaderServer`. Two runs at most go at once, and the app asks again for up to 30 seconds when both are taken.
+
+- `SocketMediaReader` checks every part of the answer, since a file that took over the reader could have written it. A new part is checked there too.
+- `APP_ENV=production` always uses the service, and nothing falls back to reading in the site. Everywhere else `LocalMediaReader` does the same work in the app's own process, so development needs no service.
+- A reader that is down or was stopped mid-file throws `MediaReaderException`: a job is tried again after a minute and then ten, an upload says processing failed. A file it could read but not understand is an answer, with the reason in `problem`.
+- The time limits go up from the inside: ffprobe's and ffmpeg's 60 s, up to five of them for one video; the unit's 330; the app's wait of 340; a job's 420, which adds the wait for a free run; the queue's `retry_after` of 480.
+- `media-reader` starts without Laravel's config, database or `.env`, so what it uses takes its dependencies in the constructor and calls no facade or helper that needs the app.
+
+A video's thumbnail scales the frames before ffmpeg's `thumbnail` filter picks one, since the filter holds 100 of them: at full size a 4K video took 1.2 GB.
 
 Why the deploy builds beside the live code: until 2026-11-03 it deleted the code and unpacked the new code over the live folder, then ran Composer, the migration and `optimize`. For those 10–20 s every request failed: `bootstrap/cache` belonged to root, so Laravel couldn't boot, and its error page then died on `Target class [view] does not exist`. `public/media` was missing too, so thumbnail requests fell through to Laravel. A single deploy logged 75 fatal errors.
 
@@ -392,9 +408,10 @@ Key indexes (in the baseline migration): `media(hash)`, `media(file_time, media_
 
 Notes:
 
-- **Metadata** (`width`, `height`, `duration`, `file_size`) is read at ingest by
-  `Services/Media/MediaMetadata` (images: `getimagesize`; videos and animated GIFs: `ffprobe`),
-  through `MediaIngest`, so uploads and the ingest both fill it. Backfill with
+- **Metadata** (`width`, `height`, `duration`) is read at ingest by
+  `Services/Media/MediaMetadata` (images: `getimagesize`; videos and animated GIFs: `ffprobe`)
+  in the media reader, and `file_size` by the app, all through `MediaIngest`, so uploads and the
+  ingest both fill it. Backfill with
   `php artisan gallery:regenerate metadata`. `duration` is 0 for still images.
 - **`media_type='video'` includes animated GIFs** (more than one Graphic Control Extension
   header). Static GIFs are `'image'`. See `Media::typeOf()` and `Media::isAnimatedGif()`.
@@ -791,6 +808,7 @@ Keep these invariants when editing auth or routes:
 - **`ffmpeg` and `ffprobe` must be on the PATH** for thumbnails and video metadata (they run
   through Laravel's `Process`); without them the gallery shows its placeholder. **GD** (with WebP,
   ideally AVIF) is required for fingerprints and the duplicate scan's thumbnail comparison.
+  `php artisan gallery:check-reader` names the one that doesn't work, on the droplet.
 - **Danbooru's firewall wants the account in the User-Agent.** Requests are sent as
   `GalleryTagImporter/1.0; user #<GALLERY_DANBOORU_USER_ID>`; without the ID, Cloudflare blocks the
   server (`503 DanbooruBlocked`) before the API key is even checked. A 403 that isn't JSON is that
@@ -823,7 +841,7 @@ Keep these invariants when editing auth or routes:
 - **The `__Host-` prefix is for https only.** A browser drops a cookie with that prefix unless it is
   Secure, has `Path=/` and no `Domain`, so `config/session.php` adds it only then; `http://localhost`
   development gets `gallery-session`. The OpenAPI document names the https one.
-- **Never edit a vhost, the queue unit or the cron file on the droplet.** The next deploy installs
+- **Never edit a vhost, a unit or the cron file on the droplet.** The next deploy installs
   `deploy/`'s over it, and (if it differs) says so. Change the template instead. If certbot
   ever writes a `-le-ssl` site beside the vhost, the next deploy disables it. A new cron file or
   worker unit is a template in `deploy/`, filled by `Expand-DeployTemplate` and named to
@@ -832,7 +850,8 @@ Keep these invariants when editing auth or routes:
   root's, so `artisan optimize`, `config:clear` and the like fail there by hand: after a change to
   `.env`, deploy again with `-Force`. A new folder the app writes is made in docs/ops.md's Host
   setup as the site's account's, and goes in the worker's `ReadWritePaths` if the worker writes
-  it, or `ProtectSystem=strict` refuses it.
+  it, or `ProtectSystem=strict` refuses it. A folder or file that holds data or a secret goes in
+  the media reader's `InaccessiblePaths` too.
 - **Apache's `Header` lines in `.htaccess` are `always`.** PHP-FPM's headers sit in the table
   `Header always` acts on, so a plain `Header set` adds a second copy of a header the app also
   sends. The folders and extensions `.htaccess` answers 404 for must match
@@ -954,7 +973,7 @@ Keep these invariants when editing auth or routes:
 
 A **migration** adding the column (and `php bin/schema.php` for `SchemaTest`'s expectation; a time is a `DATETIME` with the RFC 3339 CHECK), the `Media` model (`$fillable`,
 casts), `MediaResource` (+ `#[OAS\Property]` on its schema), `MediaIngest`/`MediaMetadata` if it is
-read at ingest (and `gallery:regenerate` to backfill), then regenerate the spec + types
+read at ingest (one read out of the file also goes in `MediaReading`, `MediaReaderServer`'s answer and `SocketMediaReader`'s checks; `gallery:regenerate` backfills it), then regenerate the spec + types
 (`composer docs`, `npm run gen:types`) so the frontend `Media` type picks it up.
 
 ### A new tag-category color
@@ -1001,7 +1020,7 @@ Create a view in `views/`, add a lazy route with `meta.title` in `router/index.t
       account's own rows (or public, consciously).
 - [ ] Settings are read with `config()`, never `env()` outside `config/`.
 - [ ] A rate limit counts a visitor by `ClientAddress::key()`, never by `$request->ip()`.
-- [ ] A change to a vhost, the queue unit or the cron file is made in `deploy/` and ships with
+- [ ] A change to a vhost, a unit or the cron file is made in `deploy/` and ships with
       the next deploy, never on the droplet.
 - [ ] Slow or per-file work runs in a queued job.
 - [ ] A feature test covers it; the contract replay stays green, and a deliberate contract change
@@ -1034,4 +1053,4 @@ Each holds for the reason it gives; [shared/standards/](shared/standards/README.
 
 ## 14. Not yet meeting the standards
 
-- **ffmpeg and GD run in the queue worker,** so a media file made to attack them gets what the worker has: the site's account, its settings and the network. The unit's hardening keeps it from the code and from the other sites. The standard wants such a tool under an account of its own without the app's secrets (deploy-and-ops.md, Services and systemd). Only an admin's uploads and imports from Danbooru reach it.
+None.

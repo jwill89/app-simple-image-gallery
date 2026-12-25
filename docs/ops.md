@@ -6,7 +6,7 @@ Paths on the droplet are written as placeholders, filled from the deploy setting
 
 ## Host setup
 
-The gallery is a PHP site on the shared host: Apache serves `<web root>/public`, sending its PHP to a PHP-FPM pool of the gallery's own, so it has no port and no `AppPort` setting. The pool, the queue worker (a systemd service), the scheduler (a cron file) and the daily backup all run as one account no other site uses. Run as root; every command is safe to run again.
+The gallery is a PHP site on the shared host: Apache serves `<web root>/public`, sending its PHP to a PHP-FPM pool of the gallery's own, so it has no port and no `AppPort` setting. The pool, the queue worker (a systemd service), the scheduler (a cron file) and the daily backup all run as one account no other site uses. The media reader, which opens the media files with ffmpeg and GD, runs as a second one that can open nothing of the site's. Run as root; every command is safe to run again.
 
 ```bash
 W='<web root>'
@@ -27,6 +27,8 @@ systemctl enable --now php8.6-fpm
 
 # The site's account: a locked system account with a group of its own, no home and no shell.
 id -u "$SU" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SU"
+# The media reader's account, the same but in none of the site's groups.
+id -u "$SU-media" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$SU-media"
 
 # The site's folder, root's, and the folder it sits in. What the site writes is its account's, closed to the rest; the media, which
 # Apache serves itself, is open to Apache's group too, and setgid, so each new file is.
@@ -54,24 +56,30 @@ openssl x509 -in /etc/letsencrypt/live/<cert>/fullchain.pem -noout -checkend 259
 
 DNS: `gallery.mathdad.me`, proxied by Cloudflare (Full (strict) to the origin's certificate).
 
-The deploy config names `VpsHost`, `VpsUser`, `KeyPath`, `WebRoot`, `CertName`, `ServerAdmin` and `ServiceUser`; `ServerName` and `SiteUrl` are optional. The deploy refuses to run until the account and the folders above are in place.
+The deploy config names `VpsHost`, `VpsUser`, `KeyPath`, `WebRoot`, `CertName`, `ServerAdmin` and `ServiceUser`; `ServerName` and `SiteUrl` are optional. `ServiceUser` is at most 26 characters, since the media reader's account is that name with `-media` after it. The deploy refuses to run until the accounts and the folders above are in place.
 
-Who writes what: the code is root's, so nothing that gets into the site can change it. `<service user>`, which PHP-FPM's pool, the scheduler, the queue worker and the backup run as, owns `storage/`, `db/`, `media/` and `dupes/` and nothing else. Laravel's cached config and routes (`bootstrap/cache`) are code to the app, so the account owns that folder only while the deploy has artisan fill it; after a change to `.env`, `task deploy -- -Force` caches it again. Any other artisan command runs as `sudo -u '<service user>' php artisan …` from `<web root>`.
+Who writes what: the code is root's, so nothing that gets into the site can change it. `<service user>`, which PHP-FPM's pool, the scheduler, the queue worker and the backup run as, owns `storage/`, `db/`, `media/` and `dupes/` and nothing else. Laravel's cached config and routes (`bootstrap/cache`) are code to the app, so the account owns that folder only while the deploy has artisan fill it; after a change to `.env`, `task deploy -- -Force` caches it again. Any other artisan command runs as `sudo -u '<service user>' php artisan …` from `<web root>`. `<service user>-media` owns nothing and can read the code alone, which everyone on the host can: not `.env`, the database, the media, the cache or the logs.
 
-The queue worker's memory, measured on the heaviest items under 8.0.0 on 2026-11-17 (UTC), rebuilding each one's thumbnails, fingerprint and metadata: 509 MB for the largest image (60 MP), and 1,226 MB of ffmpeg's own for the thumbnail of the largest video (2160×3840), where ffmpeg's `thumbnail` filter holds 100 full-size frames before they are scaled. With the scale before the filter, that video takes 136 MB and gives the same frame (37.5 dB PSNR between the two). Its hourly runs without such work peak near 38 MB. The thumbnailer scales first, and the unit's `MemoryMax=976M` is twice the image's peak, both since 8.0.1. Measure again when the worker's work changes.
+The media reader's memory, for the heaviest files: 482 MB for a 60 MP image, measured on 2026-12-24 under the unit on a test machine, and 136 MB of ffmpeg's own for the thumbnail of the largest video (2160×3840), measured on the droplet on 2026-11-17 (UTC). Its `MemoryMax=976M` is twice the image's peak, for each of the two files it may have open at once. A video's frames are scaled before ffmpeg's `thumbnail` filter, which holds 100 of them: at full size that video took 1,226 MB, and gave the same frame (37.5 dB PSNR between the two).
+
+The queue worker's memory: 142 MB, measured on 2026-12-24 on the same test machine, adding and rebuilding files of up to 100 MB; `MemoryMax=288M` is twice that. Measure both on the droplet after a week of use, and again when their work changes: `journalctl -u gallery-queue --since -7d -o cat | grep -o '[0-9.]*[KMG] memory peak' | sort -h | tail -n 1`, and the same with `-u 'gallery-media@*'`.
 
 ### The server files
 
-The Apache vhost, the PHP-FPM pool, the queue worker's unit and the scheduler's cron file are templates in `deploy/`. Every deploy fills in their host values with `Expand-DeployTemplate` and installs each where it differs from the live one:
+The Apache vhost, the PHP-FPM pool, the queue worker's unit, the media reader's two and the scheduler's cron file are templates in `deploy/`. Every deploy fills in their host values with `Expand-DeployTemplate` and installs each where it differs from the live one:
 
 | Template | Installed as | By |
 | --- | --- | --- |
 | `deploy/apache-vhost.conf` | `/etc/apache2/sites-available/gallery.mathdad.me.conf`, enabled | `Switch-RemoteItemSet -Vhost`, before the code is swapped in |
 | `deploy/php-fpm.conf` | `/etc/php/8.6/fpm/pool.d/gallery.conf` | `Install-HostConfig`, after the swap; PHP-FPM must accept it and answer on `/run/php/gallery.sock` |
 | `deploy/gallery-queue.service` | `/etc/systemd/system/gallery-queue.service` | `Install-HostConfig`, after the swap; the worker restarts on the new code and must stay active |
+| `deploy/gallery-media.socket` | `/etc/systemd/system/gallery-media.socket`, enabled | `Install-HostConfig`, after the swap; the media reader must then read a sample (`php artisan gallery:check-reader`) |
+| `deploy/gallery-media@.service` | `/etc/systemd/system/gallery-media@.service`, one run for each file | `Install-HostConfig`, after the swap |
 | `deploy/gallery-scheduler.cron` | `/etc/cron.d/gallery-scheduler` | `Install-HostConfig`, after the swap |
 
-The vhost is one file for the site: the port-80 redirect and the https site, which sends HSTS and takes the visitor's address from Cloudflare's `CF-Connecting-IP` (`mod_remoteip`, trusting only the ranges in `/etc/apache2/cloudflare-ips.txt`). The deploy disables every other enabled site that serves the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config first, and refuses, changing nothing, if Apache would. The pool's, unit's and cron file's previous copies are kept in `/var/lib/shared-deploy/gallery`. A deploy that fails afterwards, or whose site check fails, puts the previous code, vhost, pool, unit and cron file back.
+The vhost is one file for the site: the port-80 redirect and the https site, which sends HSTS and takes the visitor's address from Cloudflare's `CF-Connecting-IP` (`mod_remoteip`, trusting only the ranges in `/etc/apache2/cloudflare-ips.txt`). The deploy disables every other enabled site that serves the name, such as certbot's `-le-ssl` file, tries the change on a copy of Apache's config first, and refuses, changing nothing, if Apache would. The pool's, units' and cron file's previous copies are kept in `/var/lib/shared-deploy/gallery`. A deploy that fails afterwards, or whose check of the media reader or the site fails, puts the previous code, vhost, pool, units and cron file back.
+
+**The media reader.** The app never opens a media file with ffmpeg or GD itself: it sends the file to `/run/gallery-media.sock`, which only the site's account may open, and systemd starts a run of `php media-reader` for it, two at most at once. A run has no network, none of the site's folders, no sight of the other run and a time limit of 330 seconds, and what it answers is checked before the site takes it, so a file made to take over one of those tools gets nothing. A deploy starts the socket if it was stopped, and restarts it if its unit changed; after a rollback of such a change, run `systemctl restart gallery-media.socket`. A changed `gallery-media@.service` has the deploy print `Failed to try-restart … missing the instance name`, which is harmless: the next file's run starts from the new unit. The unit puts the reader in `batch.slice` with the host's other background work; where the host sets no limits for that slice, it changes nothing.
 
 Nobody edits these files on the droplet: the next deploy replaces them. A change goes into the template.
 
@@ -174,8 +182,8 @@ After every deploy, in a fresh browser tab with the console open:
 - The gallery loads with no console errors, among them no "Refused to …" line from the Content-Security-Policy. Sign in, and Application → Cookies shows `__Host-gallery-session`, Secure and HttpOnly. The sign-in page draws Cloudflare's Turnstile check.
 - `/api/docs` draws the API reference.
 - `curl -sI https://gallery.mathdad.me/ | grep -iE 'strict-transport-security|content-security-policy|referrer-policy'` shows `max-age=31536000`, a policy with a nonce, and `same-origin`, and `curl -sI https://gallery.mathdad.me/ | grep -ci '^x-content-type-options'` prints `1`: Apache adds the header for its own files and must not repeat it on the app's answers.
-- An upload (as an admin) gets its thumbnail within a minute: the worker ran ffmpeg and GD under its hardening.
-- On the host: `systemctl is-active gallery-queue` is `active`, `ps -o user= -p "$(systemctl show -p MainPID --value gallery-queue)"` and, while a page loads, `ps -C php-fpm8.6 -o user=,cmd= | grep 'pool gallery'` show `<service user>`, and `journalctl -u gallery-queue -n 30` shows no errors.
+- An upload (as an admin) of a picture and of a video each get their thumbnail within a minute: the media reader ran ffmpeg and GD under its hardening.
+- On the host: `systemctl is-active gallery-queue` is `active`, `ps -o user= -p "$(systemctl show -p MainPID --value gallery-queue)"` and, while a page loads, `ps -C php-fpm8.6 -o user=,cmd= | grep 'pool gallery'` show `<service user>`, and `journalctl -u gallery-queue -n 30` shows no errors. `systemctl is-active gallery-media.socket` is `active`, and `journalctl -t gallery-media -n 30` shows no errors.
 - `tail -n 3 /var/log/apache2/access.log`, after loading a page, shows your own address, not a Cloudflare one.
 - `curl -s -o /dev/null -w '%{http_code}\n' https://gallery.mathdad.me/assets/missing.js` is 404, and so is `/media/thumbs/` (no listing).
 - `ls /etc/apache2/sites-enabled | grep gallery` lists one site; `stat -c '%a %U:%G' /etc/cron.d/gallery-scheduler` is `644 root:root`.
@@ -183,6 +191,17 @@ After every deploy, in a fresh browser tab with the console open:
 ### When the policy blocks something
 
 If the live site breaks because the Content-Security-Policy refuses something (a blank page, Turnstile not drawing, a console line "Refused to …"), switch the policy to report-only first, then fix it: set `GALLERY_CSP_REPORT_ONLY=true` in `<web root>/.env` and run `task deploy -- -Force` (the config is cached, and only a deploy can write it). The browser then reports what it would refuse and refuses nothing. Fix the cause in code, set it back to `false` and deploy.
+
+## Upgrading to 8.6.1
+
+The media files are read by the media reader, a service with an account of its own. On the droplet, as root, once, before `task deploy` (it refuses, changing nothing, until the account is there):
+
+```bash
+u=$(sed -n 's/^user *= *//p' /etc/php/8.6/fpm/pool.d/gallery.conf)
+id -u "$u-media" >/dev/null 2>&1 || useradd --system --user-group --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin "$u-media"
+```
+
+The deploy installs and checks the rest. 8.6.0 doesn't use the account, so a rollback needs nothing.
 
 ## Upgrading to 8.5.1
 
@@ -367,7 +386,7 @@ $s = Resolve-DeploySetting -ConfigPath .\scripts\deploy.config.ps1 -Value @{} -R
 $null = $s | Open-DeployConnection
 try {
     Invoke-RemoteStep -Script @(
-        Restore-RemoteItemSet -AsScript -Root $s.WebRoot -ServerName $s.ServerName -Item app, bootstrap, config, database, public, routes, artisan, composer.json, composer.lock, openapi.json, resources, package.json, vendor
+        Restore-RemoteItemSet -AsScript -Root $s.WebRoot -ServerName $s.ServerName -Item app, bootstrap, config, database, public, routes, artisan, media-reader, composer.json, composer.lock, openapi.json, resources, package.json, vendor
         Restore-HostConfig -AsScript -Name gallery -Service gallery-queue
     )
 } finally { Close-DeployConnection }
@@ -379,6 +398,7 @@ It needs the previous copies, so it can't follow a `-NoBackup` deploy. The datab
 
 - The app (PHP-FPM, the worker, the scheduler's commands): `<web root>/storage/logs/laravel.log`.
 - The queue worker: `journalctl -u gallery-queue` (each hourly run's `Consumed … memory peak` line on exit, and anything it prints).
+- The media reader: `journalctl -t gallery-media` for what a run printed, and `journalctl -u 'gallery-media@*'` for how each ended (its memory peak, a time limit reached, a tool the kernel stopped). `sudo -u '<service user>' php artisan gallery:check-reader`, from `<web root>`, says whether it answers and which of its tools work.
 - The scheduler: cron's own lines, `journalctl -u cron | grep gallery` (the schedule's output goes to `/dev/null`; its work logs to `laravel.log`).
 - The daily backup: `journalctl -t gallery-backup`, and `systemctl list-timers gallery-backup.timer`.
 - Apache: `/var/log/apache2/error.log` and `access.log`, with PHP's errors in the error log as `[proxy_fcgi:error] … AH01071: Got error 'PHP message: …'` lines; PHP-FPM's own `/var/log/php8.6-fpm.log`.
