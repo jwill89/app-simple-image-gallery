@@ -66,9 +66,11 @@ return [
     'version' => $version(),
     'api_version' => App\OpenApi\OpenApiSpec::API_VERSION,
 
-    // Whether anyone may create an account: on unless set to "false" (or "0",
-    // "off", "no"). Admins come from `php artisan gallery:user`, never sign-up.
-    'allow_signup' => !in_array(strtolower($raw('GALLERY_ALLOW_SIGNUP')), ['false', '0', 'off', 'no'], true),
+    // Whether anyone may create an account: not while this is unset, so a setting
+    // that goes missing closes sign-up rather than opening it, nor when it is
+    // "false" (or "0", "off", "no"). Admins come from `php artisan gallery:user`,
+    // never sign-up.
+    'allow_signup' => !in_array(strtolower($raw('GALLERY_ALLOW_SIGNUP')), ['', 'false', '0', 'off', 'no'], true),
 
     // Cloudflare Turnstile, the check that sign-up and login aren't a bot's.
     // The site key goes to the browser (GET /api/auth/config), the secret only

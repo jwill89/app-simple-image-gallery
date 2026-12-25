@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.6.0] - 2026-12-24
+
+### Added
+
+- A command, `gallery:locations`, lists the photos whose files say where they were taken. It gives each one's id and file name, never the place, and changes nothing.
+
+### Changed
+
+- Sign-up is closed when the `GALLERY_ALLOW_SIGNUP` setting is missing, where it was open. Set it to `true` to have sign-up open; a gallery that sets it already works as before.
+
+### Security
+
+- Only an upload may send the server more than 1 MB. Any other request that large is refused before the gallery reads it.
+- A file in the media folder can't run as code, whatever kind of PHP file its name says it is.
+
 ## [8.5.4] - 2026-12-22
 
 Needs a one-time step at deploy (docs/ops.md, Host setup).
@@ -548,7 +563,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.4...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.0...HEAD
+[8.6.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.4...v8.6.0
 [8.5.4]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.3...v8.5.4
 [8.5.3]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.2...v8.5.3
 [8.5.2]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.1...v8.5.2

@@ -37,6 +37,7 @@
         <env name="DB_DATABASE" value=":memory:"/>
         <env name="DB_URL" value=""/>
         <!-- The gallery's settings as a fresh .env.example leaves them, whatever .env says. -->
+        <env name="GALLERY_ALLOW_SIGNUP" value=""/>
         <env name="GALLERY_CSP_REPORT_ONLY" value=""/>
         <env name="GALLERY_DANBOORU_API_KEY" value=""/>
         <env name="GALLERY_DANBOORU_LOGIN" value=""/>

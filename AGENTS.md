@@ -28,11 +28,7 @@ SaaS. Key features:
   fallback. Import rules (category + tag-name mappings) are DB-driven and editable in the UI.
 - **Duplicate detection** via perceptual hashing (LSH candidate generation → Hamming
   distance → a worst-region comparison of the thumbnails that tells re-saves from variants).
-- **Accounts** (since 6.0.0): open sign-up and login by username and password, behind Cloudflare
-  Turnstile, or by **passkey** (since 7.0.0). A browser signs in with an HttpOnly session cookie.
-  An account keeps **favorite lists** (the heart is its default "Favorites" list), **blocked
-  tags** (media carrying one leaves its listings) and **saved searches**. Signed out, favorites
-  stay in the browser's `localStorage`, and move into the account at the first sign-in.
+- **Accounts** (since 6.0.0): sign-up, while `GALLERY_ALLOW_SIGNUP` opens it, and login by username and password, behind Cloudflare Turnstile, or by **passkey** (since 7.0.0). A browser signs in with an HttpOnly session cookie. An account keeps **favorite lists** (the heart is its default "Favorites" list), **blocked tags** (media carrying one leaves its listings) and **saved searches**. Signed out, favorites stay in the browser's `localStorage`, and move into the account at the first sign-in.
 - An **admin** is an account with `is_admin`: **uploads**, **deletes**, tag management, the
   duplicate scan and the Users page are theirs. The first admin is made with `gallery:user`.
 - A nightly **ingest** of files dropped into the media folder, and queued **background work**:
@@ -78,7 +74,7 @@ SaaS. Key features:
 │   │   ├── Services/
 │   │   │   ├── Danbooru/              # DanbooruTagger (MD5 → IQDB, import rules), DanbooruFailure
 │   │   │   ├── Duplicates/            # DuplicateScanner (LSH → Hamming → RegionDifference), ScanSettings
-│   │   │   ├── Media/                 # MediaIngest, MediaMetadata, Thumbnailer (ffmpeg)
+│   │   │   ├── Media/                 # MediaIngest, MediaMetadata, Thumbnailer (ffmpeg), LocationData (which photos hold a GPS position)
 │   │   │   └── Fingerprinter.php      # The perceptual hash (pHash on GD)
 │   │   ├── Jobs/                      # ProcessNewMedia, ImportDanbooruTags, RebuildFromFile
 │   │   ├── Console/Commands/          # gallery:ingest, gallery:import-tags, gallery:regenerate, gallery:dupes, …
@@ -270,6 +266,7 @@ php artisan gallery:import-tags [id]         # queue a Danbooru import for every
 php artisan gallery:regenerate thumbnails    # or fingerprints, or metadata: queue a rebuild of every item from its file
 php artisan gallery:dupes                    # scan for duplicates → dupes/dupes-YYYY-MM-DD.json
 php artisan gallery:dupes --tune --max-distance=8 --max-region-diff=off  # calibrate (see §9)
+php artisan gallery:locations                # list the photos whose files hold a GPS position (§13), never the position; read-only
 ```
 
 - **The queue** is the `database` driver. On the droplet the systemd unit `gallery-queue`
@@ -315,7 +312,7 @@ Then, from your machine through Cloudflare, it checks `/api/media/count` and tha
 
 **The site's account.** The PHP-FPM pool, the queue worker, the scheduler and the daily backup run as one locked account no other site uses (`ServiceUser`). The vhost reads no `.htaccess` in `public/media`, which the site writes: one there could send a request to another site's pool. The account owns `storage/`, `db/`, `media/` and `dupes/`; everything a deploy ships is root's, so a hole in the app can't change the app. `media/` is setgid with www-data's group, since Apache serves it; the rest is closed to every other account. docs/ops.md's Host setup has the commands.
 
-**The queue worker** runs at idle CPU and I/O priority, with the shared hardening block, `ReadWritePaths` of `storage/`, `db/` and `media/`, and `MemoryMax=976M`, twice its heaviest measured job (docs/ops.md, Host setup). A video's thumbnail scales the frames before ffmpeg's `thumbnail` filter picks one, since the filter holds 100 of them: at full size a 4K video took 1.2 GB.
+**The queue worker** runs at idle CPU and I/O priority, with the shared hardening block, `ReadWritePaths` of `storage/`, `db/` and `media/`, `UMask=0027` (only Apache reads what it writes, through the media folder's group; the cache and the logs set their own modes), and `MemoryMax=976M`, twice its heaviest measured job (docs/ops.md, Host setup). A video's thumbnail scales the frames before ffmpeg's `thumbnail` filter picks one, since the filter holds 100 of them: at full size a 4K video took 1.2 GB.
 
 Why the deploy builds beside the live code: until 2026-11-03 it deleted the code and unpacked the new code over the live folder, then ran Composer, the migration and `optimize`. For those 10–20 s every request failed: `bootstrap/cache` belonged to root, so Laravel couldn't boot, and its error page then died on `Target class [view] does not exist`. `public/media` was missing too, so thumbnail requests fell through to Laravel. A single deploy logged 75 fatal errors.
 
@@ -335,7 +332,7 @@ Everything for the gallery lives in its web root on the droplet, `<web root>` be
 Laravel's own keys (`APP_KEY`, `APP_ENV=production`, `APP_DEBUG=false`, `APP_URL`, `LOG_*`, `QUEUE_CONNECTION=database`, `CACHE_STORE=file`, `DB_DATABASE`, and the session's: `SESSION_DRIVER=database`, `SESSION_LIFETIME=1440`, `SESSION_EXPIRE_ON_CLOSE=true`) plus the gallery's, which `config/gallery.php` reads, every one starting `GALLERY_`. `APP_URL`'s host is the site passkeys belong to (`config/passkeys.php`), and an https `APP_URL` makes the session cookie Secure and names it `__Host-gallery-session` (`config/session.php`: the prefix goes on only for a Secure cookie with `Path=/` and no `Domain`, the three things a browser requires of it). Password hashing (`config/hashing.php`) reads its cost from `ARGON_MEMORY`, `ARGON_TIME` and `ARGON_THREADS` only so that `phpunit.xml` can lower it; production sets none.
 
 ```text
-GALLERY_ALLOW_SIGNUP               # anyone may make an account unless "false" (admins come from gallery:user)
+GALLERY_ALLOW_SIGNUP               # "true": anyone may make an account; "false" or missing: nobody (admins come from gallery:user)
 GALLERY_TURNSTILE_SITEKEY          # Turnstile's site key, sent to the sign-in pages (GET /api/auth/config)
 GALLERY_TURNSTILE_SECRET           # Turnstile's secret; empty switches the bot check off (local, tests)
 GALLERY_URL                        # public base URL, for Danbooru's IQDB fallback
@@ -787,6 +784,10 @@ Keep these invariants when editing auth or routes:
   20 files and 100 MB, and refuses a file over 100 MB as it is chosen (`constants/uploads.ts`, mirroring
   those settings: change both together). `UploadController::MAX_FILE_SIZE` still says 500 MB, but
   PHP's 100 MB applies first.
+- **Only `POST /api/media` may carry more than 1 MB.** A rewrite rule in `backend/public/.htaccess`
+  answers any other request that does with 413 before PHP is sent it, and one that sends a body
+  without its size. A new endpoint that takes a file goes in that rule. Apache's `LimitRequestBody`
+  has no effect here: it passes over a request handed to PHP-FPM (tried on Apache 2.4.66).
 - **`ffmpeg` and `ffprobe` must be on the PATH** for thumbnails and video metadata (they run
   through Laravel's `Process`); without them the gallery shows its placeholder. **GD** (with WebP,
   ideally AVIF) is required for fingerprints and the duplicate scan's thumbnail comparison.
@@ -1023,7 +1024,7 @@ Create a view in `views/`, add a lazy route with `meta.title` in `router/index.t
 Each holds for the reason it gives; [shared/standards/](shared/standards/README.md) wins everywhere else.
 
 - **The remember token.** An account's remember token ("keep me signed in") is stored as issued, one for the account and the same in each browser it keeps signed in, since Laravel's remember cookie needs the plain token to issue another browser's (security.md, Sign-in and sessions).
-- **Uploads.** An upload keeps its own file name (made safe, with `_1`, `_2` on a clash) and its original bytes, never a random name or a re-encoded image: the media are the owner's collected originals, matched to Danbooru by the original file's MD5, which re-encoding would change, and found in the media folder by their names (security.md, Input and output).
+- **Uploads.** An upload keeps its own file name (made safe, with `_1`, `_2` on a clash) and its original bytes, never a random name or a re-encoded image: the media are the owner's collected originals, matched to Danbooru by the original file's MD5, which re-encoding would change, and found in the media folder by their names. That goes for a photo's EXIF data too, a GPS position in it included, by the owner's decision of 2026-12-24 (docs/decisions.md): nothing strips it, at upload, at ingest or when the file is served. `gallery:locations` lists the photos that hold one (security.md, Input and output).
 - **The queue unit's restart.** `deploy/gallery-queue.service` restarts with `Restart=always`, not `on-failure`, because `--max-time` ends the worker with status 0 every hour, which `on-failure` would not start again (deploy-and-ops.md, Services and systemd).
 - **Laravel's own times.** The framework's tables keep the times the framework writes and compares: `sessions.last_activity`, and `jobs`' and `job_batches`' times, as integer seconds, and `failed_jobs.failed_at` in its `Y-m-d H:i:s` form. Every gallery and account table stores RFC 3339 (database.md, Timestamps).
 - **The Tags table pages on the server.** The Tags page's table is given one page at a time, searched, sorted and paged by `GET /tags`, not the whole list: the gallery holds thousands of tags, whose whole list is 1.5 MB (§9). Its search, order and page stay in the address, as any table's do (components.md, Lists and routes).

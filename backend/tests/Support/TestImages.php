@@ -89,4 +89,67 @@ final class TestImages
 
         return $color;
     }
+
+    /**
+     * EXIF data as a camera writes it: a GPS directory, holding a latitude
+     * (51° 28' 40") or, where the camera had no fix, only which half of the
+     * globe it would be on.
+     */
+    public static function exif(bool $hasLatitude = true, bool $littleEndian = true): string
+    {
+        [$short, $long, $order] = $littleEndian ? ['v', 'V', 'II'] : ['n', 'N', 'MM'];
+        $entry = static fn(int $tag, int $type, int $count, string $value): string => pack("{$short}2{$long}", $tag, $type, $count) . $value;
+        $latitude = $hasLatitude ? $entry(0x0002, 5, 3, pack($long, 56)) : '';
+
+        return $order . pack("{$short}{$long}", 42, 8)
+            // The first directory, at 8: one entry, the GPS directory's place.
+            . pack($short, 1) . $entry(0x8825, 4, 1, pack($long, 26)) . pack($long, 0)
+            // The GPS directory, at 26; the latitude itself follows it, at 56.
+            . pack($short, $hasLatitude ? 2 : 1) . $entry(0x0001, 2, 2, "N\0\0\0") . $latitude . pack($long, 0)
+            . ($hasLatitude ? pack("{$long}6", 51, 1, 28, 1, 40, 1) : '');
+    }
+
+    /** An XMP packet with a latitude, as an attribute or an element. */
+    public static function xmp(bool $asElement = false): string
+    {
+        $latitude = $asElement ? '><exif:GPSLatitude>51,28.66N</exif:GPSLatitude></rdf:Description>' : ' exif:GPSLatitude="51,28.66N"/>';
+
+        return '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">'
+            . '<rdf:Description xmlns:exif="http://ns.adobe.com/exif/1.0/"' . $latitude . '</rdf:RDF></x:xmpmeta>';
+    }
+
+    /** A JPEG with $data in an APP1 segment, after one of another kind, or with no such segment. */
+    public static function jpeg(string $data = ''): string
+    {
+        $segment = static fn(string $marker, string $content): string => "\xFF{$marker}" . pack('n', strlen($content) + 2) . $content;
+        $picture = self::encoded(imagejpeg(...));
+
+        return "\xFF\xD8" . $segment("\xE2", str_repeat('p', 5000)) . ($data === '' ? '' : $segment("\xE1", $data)) . substr($picture, 2);
+    }
+
+    /** A PNG with $data in a chunk of $type after its picture. */
+    public static function png(string $type, string $data): string
+    {
+        $picture = self::encoded(imagepng(...));
+        $end = strlen($picture) - 12;
+
+        return substr($picture, 0, $end) . pack('N', strlen($data)) . $type . $data . pack('N', crc32($type . $data)) . substr($picture, $end);
+    }
+
+    /** A WebP with $data in a chunk of $type after its picture. */
+    public static function webp(string $type, string $data): string
+    {
+        $chunks = substr(self::encoded(imagewebp(...)), 12) . $type . pack('V', strlen($data)) . $data . (strlen($data) % 2 === 1 ? "\0" : '');
+
+        return 'RIFF' . pack('V', strlen($chunks) + 4) . 'WEBP' . $chunks;
+    }
+
+    /** @param callable(\GdImage): bool $write */
+    private static function encoded(callable $write): string
+    {
+        ob_start();
+        $write(self::artwork());
+
+        return (string) ob_get_clean();
+    }
 }

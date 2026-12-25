@@ -28,9 +28,7 @@ searches, and admin-gated uploads.
 - **Uploads** — any number of files at once (sent in batches the server accepts), with the
   outcome of each file and of its Danbooru lookup.
 - **Nightly ingest** — files dropped into the media folder are added every night.
-- **Accounts** — open sign-up and login by username and password, with Cloudflare Turnstile
-  to keep bots out, or by passkey. An account keeps favorites in lists of its own, hides media
-  carrying the tags it blocks, and saves searches. Without one, favorites stay in the browser.
+- **Accounts** — sign-up (which you open or close) and login by username and password, with Cloudflare Turnstile to keep bots out, or by passkey. An account keeps favorites in lists of its own, hides media carrying the tags it blocks, and saves searches. Without one, favorites stay in the browser.
 - **Admin actions** — uploads, deletes, tag management, the duplicate scan and the Users page
   belong to admin accounts.
 - **PWA caching** — a service worker caches thumbnails and prefetches the next page.
@@ -72,8 +70,8 @@ searches, and admin-gated uploads.
    # The SQLite database: an absolute path.
    DB_DATABASE=/var/www/gallery.example.com/db/gallery.db
 
-   # Whether anyone may make an account (on unless "false"). Admins come from
-   # `php artisan gallery:user`, never from sign-up.
+   # Whether anyone may make an account: "true" opens sign-up, and it is closed while this is
+   # "false" or missing. Admins come from `php artisan gallery:user`, never from sign-up.
    GALLERY_ALLOW_SIGNUP=true
 
    # Optional, recommended: Cloudflare Turnstile keys, the bot check on sign-up and login.
@@ -217,9 +215,10 @@ php artisan gallery:import-tags [id]       # import Danbooru tags for every item
 php artisan gallery:dupes                  # scan for duplicates → dupes/dupes-YYYY-MM-DD.json
 php artisan gallery:dupes --tune --max-distance=8 --max-region-diff=off  # calibrate the scan
 php artisan gallery:regenerate thumbnails  # or fingerprints, or metadata: rebuild from the files
+php artisan gallery:locations              # list the photos whose files hold location data; changes nothing
 ```
 
-The commands queue their work; the queue worker does it.
+The ingest, the imports and the rebuilds are queued, and the queue worker does them.
 
 ## Database migrations
 
@@ -239,8 +238,8 @@ Do **not** edit a migration that has already run in production — add a new one
   password rather than taking it on the command line. Sign-up never makes an admin, and there is
   always one admin left. An admin can't remove their own admin role or delete their own account;
   another admin does either from the Users page.
-- Set the Turnstile keys on a public site, and close sign-up (`GALLERY_ALLOW_SIGNUP=false`) if
-  you don't want new accounts.
+- Set the Turnstile keys on a public site. Sign-up is open only while `GALLERY_ALLOW_SIGNUP` is set to `true`: set it to `false`, or leave it out, if you don't want new accounts.
+- The gallery keeps and serves each original exactly as it came, EXIF data included. `php artisan gallery:locations` lists the photos that hold location data, so you can decide about each.
 - Keep `GALLERY_ALLOWED_ORIGINS` tight — it backs CORS, the CSRF origin check and the origins
   passkeys answer from. State-changing requests with no `Origin`/`Referer` are rejected, and so
   is any the browser doesn't mark same-origin.

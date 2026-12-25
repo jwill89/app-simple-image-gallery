@@ -5,10 +5,11 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\File;
 
 /**
- * Evaluates config/$file as if $vars were in .env, with the app at $basePath
- * when one is given, then puts the environment and the base path back.
+ * Evaluates config/$file as if $vars were in .env (null: not there at all), with
+ * the app at $basePath when one is given, then puts the environment and the base
+ * path back.
  *
- * @param array<string, string> $vars
+ * @param array<string, string|null> $vars
  * @return array<string, mixed>
  */
 function configWithEnvironment(string $file, array $vars, ?string $basePath = null): array
@@ -17,8 +18,13 @@ function configWithEnvironment(string $file, array $vars, ?string $basePath = nu
     $originalBase = app()->basePath();
     $saved = [];
     foreach ($vars as $name => $value) {
-        $saved[$name] = [$_SERVER[$name] ?? null, $_ENV[$name] ?? null];
-        $_SERVER[$name] = $_ENV[$name] = $value;
+        $saved[$name] = [$_SERVER[$name] ?? null, $_ENV[$name] ?? null, getenv($name)];
+        if ($value === null) {
+            unset($_SERVER[$name], $_ENV[$name]);
+            putenv($name);
+        } else {
+            $_SERVER[$name] = $_ENV[$name] = $value;
+        }
     }
 
     try {
@@ -28,7 +34,8 @@ function configWithEnvironment(string $file, array $vars, ?string $basePath = nu
         $config = require $path;
     } finally {
         app()->setBasePath($originalBase);
-        foreach ($saved as $name => [$server, $env]) {
+        foreach ($saved as $name => [$server, $env, $process]) {
+            putenv($process === false ? $name : "{$name}={$process}");
             if ($server === null) {
                 unset($_SERVER[$name]);
             } else {
@@ -53,7 +60,7 @@ function configWithEnvironment(string $file, array $vars, ?string $basePath = nu
 /**
  * Evaluates config/gallery.php as if $vars were in .env.
  *
- * @param array<string, string> $vars
+ * @param array<string, string|null> $vars
  * @return array<string, mixed>
  */
 function galleryConfig(array $vars, ?string $basePath = null): array
@@ -146,11 +153,13 @@ it('drops a trailing slash from the public URL', function (): void {
     expect(galleryConfig(['GALLERY_URL' => 'https://gallery.test/'])['url'])->toBe('https://gallery.test');
 });
 
-it('takes sign-up as open unless it is switched off', function (string $value, bool $open): void {
+it('takes sign-up as open only while the setting is there and doesn\'t switch it off', function (?string $value, bool $open): void {
     expect(galleryConfig(['GALLERY_ALLOW_SIGNUP' => $value])['allow_signup'])->toBe($open);
 })->with([
-    'unset' => ['', true],
+    'missing' => [null, false],
+    'empty' => ['', false],
     'true' => ['true', true],
+    '1' => ['1', true],
     'false' => ['false', false],
     'FALSE' => ['FALSE', false],
     '0' => ['0', false],

@@ -30,6 +30,9 @@ MemoryMax=976M
 # The standard hardening for a service unit. The worker writes the app's storage/
 # (cache and logs), the database's folder (SQLite's -wal and -shm beside it) and the
 # media folder (the ingest folder at its top, full/ and thumbs/).
+# What it creates is closed to every other account. Apache reads the thumbnails and the
+# originals through the media folder's group.
+UMask=0027
 NoNewPrivileges=yes
 ProtectSystem=strict
 ReadWritePaths=__WEB_ROOT__/storage __WEB_ROOT__/db __WEB_ROOT__/media

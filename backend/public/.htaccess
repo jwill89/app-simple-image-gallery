@@ -37,9 +37,10 @@ DirectoryIndex index.php
     Header always set X-Content-Type-Options "nosniff"
     Header always set Referrer-Policy "same-origin"
 
-    # Apache's own 404 for a missing file (below), which PHP never sees.
-    Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" env=GALLERY_MISSING_FILE
-    Header always set Cache-Control "no-cache" env=GALLERY_MISSING_FILE
+    # Apache's own errors (below): the 404 for a missing file and the 413 for a request too
+    # large, which PHP never sees.
+    Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'" env=GALLERY_APACHE_ERROR
+    Header always set Cache-Control "no-cache" env=GALLERY_APACHE_ERROR
 
     # Browsers find a new service worker by fetching /sw.js again, so no cache may
     # keep it: Cloudflare caches .js files and would serve a deploy's old worker for
@@ -64,6 +65,14 @@ DirectoryIndex index.php
     RewriteCond %{HTTP:x-xsrf-token} .
     RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
 
+    # Only an upload (POST /api/media) carries more than 1 MB, within PHP's limits above.
+    # Any other request that does, or that sends a body without saying its size, is refused
+    # before PHP is sent it. THE_REQUEST is the request as it came, whatever a rule below has
+    # made of it. Apache's LimitRequestBody can't do this: it leaves out what goes to PHP-FPM.
+    RewriteCond %{THE_REQUEST} !^POST\ /api/media/?[?\ ]
+    RewriteCond expr "%{HTTP:Content-Length} -gt 1048576 || -n %{HTTP:Transfer-Encoding}"
+    RewriteRule ^ - [R=413,L,E=GALLERY_APACHE_ERROR:1]
+
     # Every page goes through the app, which sends its Content-Security-Policy:
     # an HTML file here, index.html included, is never served as it is.
     RewriteRule \.html?$ index.php [NC,L]
@@ -75,9 +84,9 @@ DirectoryIndex index.php
     # App\Http\Controllers\SpaController::STATIC_EXTENSIONS holds for the same
     # check in the app.
     RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteRule ^(?:assets|api-docs|media/full|media/thumbs)/ - [R=404,L,E=GALLERY_MISSING_FILE:1]
+    RewriteRule ^(?:assets|api-docs|media/full|media/thumbs)/ - [R=404,L,E=GALLERY_APACHE_ERROR:1]
     RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteRule ^[^/]+\.(?:7z|apk|avi|avif|bin|bmp|bz2|class|css|csv|dmg|doc|docx|ejs|eot|eps|exe|flac|gif|gz|ico|iso|jar|jpeg|jpg|js|json|map|mid|midi|mjs|mkv|mp3|mp4|ogg|otf|pdf|pict|pls|png|ppt|pptx|ps|rar|svg|svgz|swf|tar|tif|tiff|ttf|txt|wasm|webm|webmanifest|webp|woff|woff2|xls|xlsx|xml|zip|zst)$ - [NC,R=404,L,E=GALLERY_MISSING_FILE:1]
+    RewriteRule ^[^/]+\.(?:7z|apk|avi|avif|bin|bmp|bz2|class|css|csv|dmg|doc|docx|ejs|eot|eps|exe|flac|gif|gz|ico|iso|jar|jpeg|jpg|js|json|map|mid|midi|mjs|mkv|mp3|mp4|ogg|otf|pdf|pict|pls|png|ppt|pptx|ps|rar|svg|svgz|swf|tar|tif|tiff|ttf|txt|wasm|webm|webmanifest|webp|woff|woff2|xls|xlsx|xml|zip|zst)$ - [NC,R=404,L,E=GALLERY_APACHE_ERROR:1]
 
     # Send Requests To Front Controller... Only real files are served as they
     # are (the built SPA, and media/ through its link), never a folder:
