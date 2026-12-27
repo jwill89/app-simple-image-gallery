@@ -105,6 +105,18 @@ describe('TagSearchInput', () => {
     expect(wrapper.emitted('update:modelValue')).toEqual([[['alpha']]])
   })
 
+  it('offers Clear all once a tag is chosen, and says so when it is pressed', async () => {
+    const wrapper = mount(TagSearchInput, {
+      props: { modelValue: [] },
+      global: { plugins: [pinia] },
+    })
+    expect(wrapper.find('button[aria-label="Clear all"]').exists()).toBe(false)
+
+    await wrapper.setProps({ modelValue: ['alpha'] })
+    await wrapper.get('button[aria-label="Clear all"]').trigger('click')
+    expect(wrapper.emitted('reset')).toHaveLength(1)
+  })
+
   /** The values the box offers for what is typed. */
   const offered = async (wrapper: VueWrapper, typed: string) => {
     await wrapper.get('input').setValue(typed)

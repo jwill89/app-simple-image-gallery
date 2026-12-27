@@ -7,7 +7,8 @@ import { getCategoryClassById } from '../constants/categories'
 
 /**
  * A box that collects tags by name as they are typed, each a chip inside it in its category's
- * colors, with a button joined to its end that acts on them (the kit's KitTermSearch).
+ * colors, with a button joined to its end that acts on them (the kit's KitTermSearch). The
+ * `actions` slot joins more buttons after that one, and they all read as one control.
  *
  * `modelValue` holds the tags' names. With `excludable`, a name starting with `-` is a tag to
  * leave out of a search: typing `-` before a name picks it that way, and right-clicking its
@@ -237,6 +238,70 @@ function turnRound(chosen: string) {
 </template>
 
 <style scoped>
+/* The box and the buttons at its end are one control, with one outline: no gaps between them,
+   each as tall as the box however many rows its chips take, and a focus ring round them all.
+   The kit rings the box alone, which draws the ring's end over the button beside it. */
+.tag-terms {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 0;
+  border-radius: var(--kit-radius-md);
+}
+
+.tag-terms :deep(.kit-term-search__field) {
+  flex: 1 1 auto;
+}
+
+.tag-terms :deep(.kit-term-search__actions) {
+  flex-wrap: nowrap;
+  gap: 0;
+}
+
+.tag-terms:has(.kit-term-search__box:focus-within) {
+  outline: var(--kit-focus-ring-width) solid var(--kit-focus-ring);
+  outline-offset: var(--kit-focus-ring-offset);
+}
+
+.tag-terms :deep(.kit-term-search__box:focus-within) {
+  outline: none;
+}
+
+/* An empty box keeps its text as far from its edge as the other fields do. */
+.tag-terms :deep(.kit-term-search__input:first-child) {
+  padding-inline-start: var(--sp-2);
+}
+
+/* With no tag chosen there is nothing to act on, so the button is a quiet end to the box. The
+   kit fades its bright fill instead, a gray slab that shows what is behind it. */
+.tag-terms :deep(.kit-term-search__submit:disabled) {
+  --kit-button-fill: var(--surface-2);
+  --kit-button-ink: var(--text-3);
+  --kit-button-edge: var(--kit-control-border);
+
+  opacity: 1;
+}
+
+.tag-terms :deep(.kit-term-search__actions > .kit-button) {
+  margin-inline-start: calc(-1 * var(--kit-control-border-width));
+  border-start-start-radius: 0;
+  border-end-start-radius: 0;
+}
+
+/* Only the last button rounds the strip's end. */
+.tag-terms:has(.kit-term-search__actions > .kit-button) :deep(.kit-term-search__submit),
+.tag-terms :deep(.kit-term-search__actions > .kit-button:not(:last-child)) {
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+/* A joined button's own ring hugs it, over its neighbors' edges rather than under them. */
+.tag-terms :deep(.kit-term-search__submit:focus-visible),
+.tag-terms :deep(.kit-term-search__actions > .kit-button:focus-visible) {
+  position: relative;
+  z-index: 1;
+  outline-offset: calc(-1 * var(--kit-control-border-width));
+}
+
 /* A chip in its tag's category's colors, as a badge is. The category's class (style.css) sits
    in a layer under the kit's, so it can't paint the kit's chip itself: it sets the colors, and
    this rule, in no layer, paints them. */

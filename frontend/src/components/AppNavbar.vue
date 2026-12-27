@@ -385,27 +385,26 @@ router.afterEach((to) => {
           class="app-nav-search"
           @search="searchWithTags"
           @reset="resetSearch"
-        >
-          <KitMenu v-if="showSearches" label="Saved searches">
-            <template #trigger>
-              <KitIconButton label="Saved searches" variant="secondary">
-                <font-awesome-icon icon="fa-solid fa-bookmark" />
-              </KitIconButton>
-            </template>
-            <KitMenuItem
-              v-for="search in account.searches"
-              :key="search.searchId"
-              :to="searchLink(search)"
-            >
-              <template #icon><font-awesome-icon icon="fa-solid fa-magnifying-glass" /></template>
-              {{ search.name }}
-            </KitMenuItem>
-            <KitMenuItem v-if="currentQuery" @select="openSaveSearch">
-              <template #icon><font-awesome-icon icon="fa-regular fa-bookmark" /></template>
-              Save this search…
-            </KitMenuItem>
-          </KitMenu>
-        </TagSearchInput>
+        />
+        <KitMenu v-if="showSearches" label="Saved searches">
+          <template #trigger>
+            <KitIconButton label="Saved searches" variant="secondary">
+              <font-awesome-icon icon="fa-solid fa-bookmark" />
+            </KitIconButton>
+          </template>
+          <KitMenuItem
+            v-for="search in account.searches"
+            :key="search.searchId"
+            :to="searchLink(search)"
+          >
+            <template #icon><font-awesome-icon icon="fa-solid fa-magnifying-glass" /></template>
+            {{ search.name }}
+          </KitMenuItem>
+          <KitMenuItem v-if="currentQuery" @select="openSaveSearch">
+            <template #icon><font-awesome-icon icon="fa-regular fa-bookmark" /></template>
+            Save this search…
+          </KitMenuItem>
+        </KitMenu>
       </div>
 
       <div class="app-nav-viewmode">
@@ -444,6 +443,10 @@ router.afterEach((to) => {
   border-bottom: 1px solid var(--border);
   background: var(--surface-0);
   font-size: var(--t-md);
+
+  /* The bars pad their controls by less than the kit's ring reaches, so here a ring hugs its
+     control, covering its border, and stays inside its bar. */
+  --kit-focus-ring-offset: calc(-1 * var(--kit-control-border-width));
 }
 
 /* With infinite scroll the artwork passes under these bars continuously. They are opaque —
@@ -525,22 +528,22 @@ router.afterEach((to) => {
   font-variant-numeric: tabular-nums;
 }
 
-/* The search takes the bar's width, up to what a search needs. Its box gives way to the
-   buttons beside it down to 15rem, a little under the kit's own 18rem, so on a phone they
-   stay on its line; only on the narrowest, with a search chosen and saved searches, do they
-   drop under it, at the right. */
+/* The search takes the bar's width, up to what a search needs. It gives way to the saved
+   searches beside it down to 17rem, which leaves a tag room between its buttons, so on a phone
+   they stay on its line; only on the narrowest do they drop under it, at the right. */
 .app-search {
+  display: flex;
   flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: flex-start;
+  gap: var(--sp-2);
   min-width: 0;
   max-width: 60rem;
 }
 
 .app-nav-search {
-  justify-content: flex-end;
-}
-
-.app-nav-search :deep(.kit-term-search__field) {
-  flex-basis: 15rem;
+  flex: 1 1 17rem;
 }
 
 .app-nav-viewmode {
@@ -557,10 +560,6 @@ router.afterEach((to) => {
 
   .app-nav-places {
     display: flex;
-  }
-
-  .app-nav-search {
-    flex-wrap: nowrap;
   }
 }
 

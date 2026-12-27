@@ -67,6 +67,12 @@ const pairs: Pair[] = [
     { name: `${state} button`, fg: v(`${state}-fg`), on: [v(state)] },
     { name: `${state} button, hovered`, fg: v(`${state}-fg`), on: [v(`${state}-hover`)] },
   ]),
+  // The search's Clear all: the kit's own hover, over a deeper fill than its buttons have.
+  {
+    name: 'Clear all, hovered',
+    fg: v('text-1'),
+    on: [`color-mix(in srgb, ${v('surface-3')} 85%, ${v('text-1')})`],
+  },
 
   // State colors as text (help, outlined buttons, menu items, chips), and on their own
   // wash, which is also an alert's background under body text.

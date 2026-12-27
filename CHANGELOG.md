@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [8.6.2] - 2026-12-27
+
+### Changed
+
+- The tag search is one control: the box, Search and the button that clears it are joined, as tall as each other however many rows the chosen tags take, and the outline that marks the search in use goes round all three. The media page's "Add tags" box and its Add button are joined the same way.
+- The button that clears the search says "Clear all" and is filled, where it was a bare cross set apart from the search. On a phone it is still a cross.
+- With no tag chosen, Search is a quiet end to the box, where it was a bright button faded to gray.
+
+### Fixed
+
+- The outline round the tag search, and round any button in the top bars, stays inside its bar. The search's lay over the Search button and the bar above it.
+
+### Security
+
+- Carbon, the PHP date library, is updated to 3.17.0, which fixes two ways a long made-up date or duration could tie up the server (GHSA-5cvh-686p-h46c, GHSA-3hfg-7jjg-93f8).
+
 ## [8.6.1] - 2026-12-24
 
 Needs a one-time step at deploy (docs/ops.md, Upgrading to 8.6.1).
@@ -571,7 +587,8 @@ A complete rewrite as a Vue 3 single-page app on a PHP API, replacing the origin
 
 Before 2.0.0 the gallery was a jQuery and server-rendered PHP app, never versioned. It browsed images and videos, had a first tagging system with a tag page and sorting by tag name, and imported media with a cron script.
 
-[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.1...HEAD
+[Unreleased]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.2...HEAD
+[8.6.2]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.1...v8.6.2
 [8.6.1]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.6.0...v8.6.1
 [8.6.0]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.4...v8.6.0
 [8.5.4]: https://github.com/jwill89/app-simple-image-gallery/compare/v8.5.3...v8.5.4

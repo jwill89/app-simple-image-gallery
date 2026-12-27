@@ -66,3 +66,37 @@ test('untagged is a search term that stands alone', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Untagged', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Remove untagged' })).toBeVisible()
 })
+
+/**
+ * Search and Clear all are joined to the box's end as one control, on a phone too, where the
+ * chips take several rows and Clear all shows its cross alone.
+ */
+for (const width of [390, 1280]) {
+  test(`Clear all is joined to Search and empties the search, ${String(width)} px wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await page.goto('/media/1/40')
+    const search = page.getByRole('search')
+    const submit = search.getByRole('button', { name: 'Search', exact: true })
+    const clear = search.getByRole('button', { name: 'Clear all' })
+    await expect(submit).toBeDisabled()
+    await expect(clear).toHaveCount(0)
+
+    await page.goto('/media/1/40/with-tags/kitten,k-on!')
+    await expect(search.getByRole('button', { name: /^Remove / })).toHaveCount(2)
+    const [left, right] = [await submit.boundingBox(), await clear.boundingBox()]
+    if (!left || !right) {
+      throw new Error('Search or Clear all is not on screen')
+    }
+    // They share an edge, one border wide, and stand as tall as each other.
+    expect(Math.abs(left.x + left.width - right.x)).toBeLessThanOrEqual(1)
+    expect(right.y).toBeCloseTo(left.y, 0)
+    expect(right.height).toBeCloseTo(left.height, 0)
+
+    await clear.click()
+    await expect(page).toHaveURL(/\/media\/1\/40$/)
+    await expect(search.getByRole('button', { name: /^Remove / })).toHaveCount(0)
+    await expect(clear).toHaveCount(0)
+  })
+}
